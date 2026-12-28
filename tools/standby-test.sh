@@ -26,6 +26,7 @@ if [ "${3:-}" != inside ]; then # sleep freezes everything the user started, so 
 fi
 STATS=$R/sys/power/suspend_stats ALARM=$R/sys/class/rtc/rtc0/wakealarm BAT=$R/sys/class/power_supply/BAT0
 note() { echo "$(date '+%F %T') $*" >>"$LOG"; sync "$LOG"; }
+button() { grep -lsx PNP0C0C:00 "$R"/sys/class/wakeup/*/name | sed 's/name$/wakeup_count/' | xargs -r cat; }   # wake-ups by the power button
 count() { echo $(($(cat "$STATS/success") + $(cat "$STATS/fail"))); }
 trap 'echo 0 >"$ALARM"' EXIT
 gpu=$(cat "$R"/sys/class/drm/card*/device/power_dpm_force_performance_level 2>/dev/null | head -1)
@@ -34,7 +35,7 @@ note "start: $N rounds of $SLEEP s, game ${game:-none}, GPU ${gpu:-unknown}, bat
 sleep 10
 for ((i = 1; i <= N; i++)); do
   [ "$(cat "$BAT/capacity")" -ge 20 ] || { note "stopped, the battery is below 20 %"; exit 1; }
-  before=$(count) fails=$(cat "$STATS/fail")
+  before=$(count) fails=$(cat "$STATS/fail") pressed=$(button)
   note "round $i: falling asleep"; t=$(date +%s)
   echo 0 >"$ALARM"; echo "+$SLEEP" >"$ALARM" || { note "stopped, the clock takes no alarm"; exit 1; }
   systemctl suspend || { note "stopped, SteamOS refused to sleep"; exit 1; }
@@ -42,7 +43,7 @@ for ((i = 1; i <= N; i++)); do
   t=$(($(date +%s) - t))
   [ "$(count)" != "$before" ] || { note "round $i: did not fall asleep"; exit 1; }
   [ "$(cat "$STATS/fail")" = "$fails" ] || { note "round $i: Linux broke off the sleep at $(cat "$STATS/last_failed_step"), $(cat "$STATS/last_failed_dev")"; exit 1; }
-  note "round $i: awake after $t s, $(($(cat "$STATS/last_hw_sleep") / 1000000)) s of it in deep sleep"
+  note "round $i: awake after $t s, $(($(cat "$STATS/last_hw_sleep") / 1000000)) s of it in deep sleep$([ "$(button)" = "$pressed" ] || echo ", woken by the power button")"
   [ $t -le $((SLEEP + 30)) ] || { note "stopped, the clock did not wake the device"; exit 1; }
   [ $i = "$N" ] || sleep 20
 done
