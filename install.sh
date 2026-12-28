@@ -1,16 +1,15 @@
 #!/bin/bash
 # Makes an AYANEO 2S behave like a Steam Deck under SteamOS. See README.md.
 #   ./install.sh --check                       look at the device, change nothing (no sudo)
-#   sudo ./install.sh                          install the default modules
+#   sudo ./install.sh                          install every module that fits
 #   sudo ./install.sh vibration fan            install only these modules
 #   sudo ./install.sh --uninstall [module ...] undo, newest layer first
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 MODULES="tdp leds slider controller vibration fan"
-DEFAULT="tdp leds slider controller vibration"   # fan only on request until its curve has been measured
 MODE=install PICK='' LEVEL=''
 
-usage() { sed -n '2,6s/^# \{0,1\}//p' "$0"; echo "Modules: $MODULES (default: all but fan)"; echo "Option:  --vibration-level 1|2|3   fine, medium, strong (default 1, asks if you run it in a terminal)"; }
+usage() { sed -n '2,6s/^# \{0,1\}//p' "$0"; echo "Modules: $MODULES"; echo "Option:  --vibration-level 1|2|3   fine, medium, strong (default 1, asks if you run it in a terminal)"; }
 while [ $# -gt 0 ]; do
   case $1 in
     --check) MODE=check ;;
@@ -26,7 +25,7 @@ done
 for m in $MODULES; do . "$HERE/modules/$m.sh"; done
 
 preflight
-if [ -z "$PICK" ]; then [ "$MODE" = install ] && PICK=$DEFAULT || PICK=$MODULES; fi
+[ -n "$PICK" ] || PICK=$MODULES
 if [ "$MODE" = check ]; then
   for m in $MODULES; do
     case " $PICK " in *" $m "*) ;; *) continue ;; esac

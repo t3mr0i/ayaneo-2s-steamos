@@ -50,7 +50,7 @@ busy" and made waking up take 13 to 20 seconds.
 AYANEO advertises the HD linear motor of the Nintendo Switch. Under Linux the pad appears as an Xbox 360 controller, which
 only knows two strengths and no frequency. InputPlumber also turns Steam's fine haptic ticks into 50 or 150 ms rumble.
 
-Blind test on the device, graded from 0 (bad) to 6 (great):
+Test on the device, graded from 0 (bad) to 6 (great):
 
 | Pattern | Channel A, "strong" | Channel B, "weak" |
 |---|---|---|
@@ -68,7 +68,7 @@ Dead ends:
 - Turning the driver gain down helps, but 50 % is still too strong and at 19 % the clicks lose their edge.
 - InputPlumber's profile for the 2S also lists the pad as "Nintendo Co., Ltd. Pro Controller" on the same port, so a Switch
   mode with real HD haptics may exist. No way to switch was found.
-- AYANEO's controller firmware V1.6 (20 KB) is encrypted. Reading it gave nothing, and it was not flashed.
+- AYANEO's controller firmware V1.6 (20 KB) looks encrypted: no readable text, random-looking data. It was not flashed.
 
 A lead for others: on the SLIDE, [dimitriuz](https://github.com/dimitriuz/ayaneo-slide-fixes/blob/HEAD/docs/GAMEPAD-PROTOCOL.md)
 found that the pad's chip takes settings such as dead zone, stick sensitivity and motor strength over a serial port. The 2S
@@ -83,19 +83,25 @@ does not run.
 
 ## Fan
 
-The kernel driver `ayaneo_ec` controls the fan. In automatic mode, 15 W limit, all threads busy:
+The kernel driver `ayaneo_ec` controls the fan. All runs on battery, all 16 threads busy, no game. Values after the given time
+under load:
 
-| Time | Fan | CPU | GPU |
+| | 15 W, firmware | 15 W, this curve | 25 W, this curve |
 |---|---|---|---|
-| idle | 1790 rpm | 34 °C | 32 °C |
-| 20 s | 2430 rpm | 49 °C | 42 °C |
-| 56 s | 2620 rpm | 52 °C | 44 °C |
+| idle before | 1790 rpm, CPU 34 °C | 1490 rpm, CPU 29 °C | 1500 rpm, CPU 35 °C |
+| 28 s | 2430 rpm, CPU 49 °C, GPU 42 °C | 1500 rpm, CPU 48 °C, GPU 41 °C | 2110 rpm, CPU 67 °C, GPU 54 °C |
+| 56 s | 2540 rpm, CPU 51 °C, GPU 43 °C | 1500 rpm, CPU 53 °C, GPU 46 °C | 2530 rpm, CPU 71 °C, GPU 57 °C |
+| 112 s | not measured | not measured | 2520 rpm, CPU 73 °C, GPU 60 °C |
+| chip power | 17 W | 17 W | 27 W |
+
+An earlier firmware run on the charger gave the same picture: 2620 rpm and 52 °C after 56 s. The quiet run at 15 W started
+5 °C cooler than the firmware run, so its real disadvantage in temperature is a little larger than the table shows.
 
 Fixed speeds: 20 % is about 1500 rpm, 25 % about 1800, 30 % about 2100. The percentage the driver reports in automatic mode
 follows a different scale (61 % at 1790 rpm), so do not compare the two.
 
-52 °C under full load leaves a lot of room, the chip only slows down near 100 °C. The curve in `modules/fan.sh` uses that room.
-Its effect on noise and temperature has not been measured yet.
+In manual mode the driver keeps the last speed through normal sleep. It only switches back for hibernation. HHD writes a speed
+only when it changes, so after waking the old speed has to be written again. `src/fan-sleep.sh` does both.
 
 HHD puts the fan back to automatic when it stops. If HHD is killed hard, the fan keeps its last speed until HHD runs again.
 
@@ -113,6 +119,11 @@ restarting.
 - `s2idle` is the only sleep state. The firmware does not declare low-power idle and has no AMD power management device, so
   the kernel driver `amd_pmc` has nothing to work with.
 - Sleep from the desktop worked anyway, for a whole night on the charger.
+- After all modules except `fan` were in place, one sleep of 11 min 42 s from the desktop went through cleanly. After waking,
+  the controller, the power limit, the vibration setting and the light setting were all still there.
+- Earlier, on 23 December, three sleeps ended by themselves after one to two seconds. The cause was not found. It has not
+  happened since.
+- Hibernation started by HHD worked once in the morning of the same day (three hours), then failed twice.
 - Away from the charger, a battery at 44 % (21.6 Wh) was empty when the device was next switched on five days later.
 - AYANEO's BIOS 20241112 "adds system sleep". Not tried here. There is also an embedded controller update from 20240526.
 - The closely related SuiPlay0X1 needed about [26 seconds to fall asleep](https://github.com/ublue-os/bazzite/issues/4976) on
@@ -129,6 +140,10 @@ broken on this device. `experiments/motion-sensor.sh` repeats the attempt and un
 Plugging a keyboard into USB-C made the port report a new display hundreds of times in ten seconds. About 1000 driver tasks
 piled up and the network dropped for a moment. They cleared after half an hour. The cause is unknown. Try another cable if
 you see this.
+
+On 23 December the graphics driver also logged long series of read errors on the display port (`dce_aux`), 1722 lines in three
+minutes at worst. They began after the first failed hibernation and survived a restart. Nothing visible went wrong. None
+have appeared since the device was started again on 28 December. Whether the two problems belong together is open.
 
 ## Not needed
 

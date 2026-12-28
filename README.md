@@ -2,18 +2,19 @@
 
 One script that makes an AYANEO 2S behave more like a Steam Deck under SteamOS 3.9. It repairs the power limit, adds the
 TDP slider to Steam's own menu, hands the buttons back to Steam, softens the vibration, turns the joystick lights off
-during sleep and has a quieter fan curve to try.
+during sleep and runs the fan more quietly.
 
-Everything here was worked out on one device in December 2026. Read [what was tested](#what-was-tested) before you run it.
+**Status:** worked out on one device in December 2026. The single steps ran there, this combined installer has only run
+against a simulated device so far. Read [what was tested](#what-was-tested) before you use it.
 
 | Module | Before | After |
 |---|---|---|
-| `tdp` | HHD shows a power limit, but the chip ignores it | The limit works: at 8 W the chip draws 10 W under full load, at 15 W it draws 17 W |
+| `tdp` | Handheld Daemon (HHD) shows a power limit, but the chip ignores it | The limit works: at 8 W the chip draws 10 W under full load, at 15 W it draws 17 W |
 | `slider` | No TDP slider in Steam | Slider in the performance menu, 4 to 30 W |
-| `controller` | Steam sees an Xbox controller | Steam sees a Steam Deck controller, with Deck layouts and both extra buttons |
+| `controller` | Steam sees an Xbox controller | Steam sees a Steam Deck controller, with Deck layouts. Extra buttons not confirmed yet |
 | `vibration` | Every menu tick is a 50 to 150 ms buzz at full strength | 20 ms clicks and softer rumble, in three levels |
-| `leds` | Joystick rings glow while the device sleeps | Rings go dark |
-| `fan` (optional) | The firmware runs the fan at 2600 rpm with the CPU at 52 °C | Slower fan curve, not measured yet, see [Fan](#fan) |
+| `leds` | Joystick rings glow while the device sleeps | The driver switches them off for sleep |
+| `fan` | 2540 rpm after a minute of full load at 15 W | 1500 rpm, 2 °C warmer, see [Fan](#fan) |
 
 ## Install
 
@@ -21,9 +22,10 @@ You need SteamOS 3.9 on an AYANEO 2S, a password for your user (`passwd`) and
 [Handheld Daemon](https://github.com/hhd-dev/hhd) (HHD) 4.1 or newer, already running. HHD's own installer refuses to
 run on SteamOS. On the device used here it most likely came from a
 [community setup for the SuiPlay0X1](https://www.reddit.com/r/ayaneo/comments/1vd9kgu/how_i_turned_my_suiplay0x1_into_an_ayaneo_2s/),
-which this project has not reviewed. Without HHD only `leds` works on its own.
+which this project has not reviewed. `leds` and `vibration` do not need HHD.
 
-Close your game, switch to desktop mode, open Konsole:
+Close your game, switch to desktop mode and open Konsole. Have a keyboard ready: the controller drops out for up to a
+minute, and the script asks you which vibration level feels best.
 
 ```bash
 git clone https://github.com/t3mr0i/ayaneo-2s-steamos.git
@@ -36,8 +38,8 @@ sudo ./install.sh
 device down completely and switch it on again.
 
 ```bash
-sudo ./install.sh fan                      # only this module, for example the optional one
-sudo ./install.sh --vibration-level 2      # 1 fine, 2 medium, 3 strong
+sudo ./install.sh vibration fan            # only these modules
+sudo ./install.sh --vibration-level 2 vibration   # 1 fine, 2 medium, 3 strong
 sudo ./install.sh --uninstall              # undo everything
 sudo ./install.sh --uninstall fan          # undo one module
 ```
@@ -48,32 +50,45 @@ drivers live there. The settings in `/etc` are put on SteamOS's keep list.
 ## What the script does to your system
 
 - It installs `acpi_call-dkms` and the headers for your exact kernel from Valve's package sources, with signatures checked.
-  It stops if pacman wants to replace an installed package or add a kernel.
+  It stops if pacman wants to replace an installed package or add a kernel. pacman's free space check is left out for this
+  one step, because it does not know that the system partition is compressed. The script checks for 250 MB itself.
+- The package installation rebuilds the boot image (initramfs), as every driver package on SteamOS does. There is no backup
+  copy of the old one.
 - It downloads one driver, [ayaneo-platform](https://github.com/ShadowBlip/ayaneo-platform), at a fixed commit and compares
   checksums before building it.
 - It switches write protection off only while it installs, then puts it back the way it was.
 - It does not touch the BIOS, the embedded controller's firmware, the bootloader or the kernel command line.
+- `controller` switches off HHD's own controller shortcuts and gives the power button back to SteamOS. The button then starts
+  normal sleep, which drains the battery, and no longer HHD's hibernation, which kept failing on this device.
 - If the controller does not come back after a change, that change is undone on the spot.
 - Its log and your previous settings are in `~/.local/state/ayaneo-2s/`.
 
 ## Fan
 
-The firmware is careful. In a one minute test with all CPU threads busy at 15 W, it raised the fan from 1790 to 2620 rpm
-although the CPU only reached 52 °C. The `fan` module uses HHD's curve engine with lower values:
+The firmware spins the fan up long before the chip gets warm. One minute with all CPU threads busy, 15 W limit, measured one
+after the other on battery:
+
+| | Fan idle | Fan at the end | CPU at the end | GPU at the end |
+|---|---|---|---|---|
+| Firmware | 1790 rpm | 2540 rpm | 51 °C | 43 °C |
+| This curve | 1490 rpm | 1500 rpm | 53 °C | 46 °C |
+
+At a 25 W limit this curve reached 2530 rpm, 73 °C at the CPU and 60 °C at the GPU after two minutes, still rising slowly.
+The chip slows itself down only near 100 °C.
+
+The curve runs in HHD and follows the GPU temperature:
 
 | GPU temperature | 40 °C | 45 | 50 | 55 | 60 | 65 | 70 | 80 | 90 |
 |---|---|---|---|---|---|---|---|---|---|
 | Fan | 20 % | 24 % | 30 % | 36 % | 44 % | 54 % | 66 % | 85 % | 100 % |
 
-20 % is about 1500 rpm, 25 % about 1800, 30 % about 2100. The fan never stops.
+20 % is about 1500 rpm, 25 % about 1800, 30 % about 2100. The fan never stops. Before the device goes to sleep, a small
+service gives the fan back to the firmware, because the kernel driver does not do that itself for normal sleep.
 
-**This curve has not been measured yet.** That is why the module is not part of the default installation. If you try it,
-keep an eye on the temperatures. `sudo ./install.sh --uninstall fan` brings the firmware's control back.
+These tests loaded the CPU, not a game, and lasted minutes, not hours. If HHD is killed hard, the fan keeps its last speed
+until HHD runs again. `sudo ./install.sh --uninstall fan` brings the firmware's control back.
 
-Before the device goes to sleep, a small service gives the fan back to the firmware. The kernel driver does not do that
-itself for normal sleep, so the fan would keep its last speed.
-
-To compare curves on your device: `python3 -I tools/fan-measure.py firmware`, then `python3 -I tools/fan-measure.py quiet`.
+To compare on your device: `python3 -I tools/fan-measure.py firmware`, then `python3 -I tools/fan-measure.py quiet`.
 
 ## Sleep: the biggest open problem
 
@@ -91,16 +106,17 @@ Each step was developed and run on one AYANEO 2S with SteamOS 3.9.10, kernel 7.2
 
 - **On the device:** `tdp`, `slider`, `controller`, `vibration` and `leds` as separate scripts, one after another. Power
   limit, slider and vibration were confirmed by measurement or by hand. After a full shutdown the power limit and the light
-  setting were still there.
+  setting were still there. After one sleep of twelve minutes the controller, the power limit and the vibration setting were
+  too. The fan curve was measured, but only with the measuring tool.
 - **In simulation only:** this combined installer. `tests/run.sh` runs it against a fake device, including failed builds,
   a controller that does not come back, repeated runs and removal. It has not run on real hardware yet.
-- **Not confirmed yet:** the extra buttons and the Steam + X keyboard by hand, dark lights in a real sleep, vibration after a
-  restart, and the fan curve.
+- **Not confirmed yet:** the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
+  vibration after a restart, the fan service before sleep, and the fan curve in a long game.
 
 Known gaps on this device: the motion sensor stays silent, and the vibration motor is only reachable as an Xbox-style
 rumble motor, so real HD haptics are out of reach for now.
 
-[docs/findings.md](docs/findings.md) has every measurement, the dead ends and the open questions.
+[docs/findings.md](docs/findings.md) has the measurements, the dead ends and the open questions.
 
 ## Tools
 

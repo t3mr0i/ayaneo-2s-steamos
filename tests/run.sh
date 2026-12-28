@@ -36,8 +36,7 @@ fresh "wrong system"; echo 'ID=arch' >"$R/etc/os-release"; run; ok "refuses" eq 
 fresh "game running"; : >"$S/game"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched
 fresh "check"; run --check; ok "succeeds" eq $RC 0; ok "changes nothing" untouched; ok "lists all modules" eq "$(grep -c 'not installed' "$S/out")" 6
 
-fresh "default install"; run; ok "succeeds" eq $RC 0; ok "leaves the fan alone" eq "$(hhd tdp.qam.fan.mode)" disabled
-fresh "full install"; run tdp leds slider controller vibration fan; ok "succeeds" eq $RC 0; ok "write protection is on again" eq "$(cat "$S/ro")" enabled
+fresh "full install"; run; ok "succeeds" eq $RC 0; ok "write protection is on again" eq "$(cat "$S/ro")" enabled
 ok "never wrote to the read-only partition" test ! -e "$S/violations"
 ok "lights go dark" grep -q '\[off\]' "$R/sys/class/leds/ayaneo:rgb:joystick_rings/suspend_mode"
 ok "own dkms.conf, not the downloaded one" grep -q '^PACKAGE_VERSION="0.3.5.eb849d5"' "$R/usr/src/ayaneo-platform-0.3.5.eb849d5/dkms.conf"
@@ -46,7 +45,7 @@ ok "vibration level 1" eq "$(cat "$R/etc/ayaneo-haptics/level")" "25 40 100 0 10
 ok "fan curve on" eq "$(hhd tdp.qam.fan.mode)" manual_edge
 ok "update keep list is complete" eq "$(grep -c ^/etc "$R/etc/atomic-update.conf.d/ayaneo-2s.conf")" 8
 cp "$R/home/.local/state/ayaneo-2s/controller-before" "$S/before"; F1=$(ours)
-LAST="second run"; run --vibration-level 2 tdp leds slider controller vibration fan; ok "succeeds" eq $RC 0; ok "same files" eq "$(ours)" "$F1"; ok "level changed" eq "$(cat "$R/etc/ayaneo-haptics/level")" "35 55 100 0 100"
+LAST="second run"; run --vibration-level 2; ok "succeeds" eq $RC 0; ok "same files" eq "$(ours)" "$F1"; ok "level changed" eq "$(cat "$R/etc/ayaneo-haptics/level")" "35 55 100 0 100"
 ok "remembered state is untouched" cmp -s "$S/before" "$R/home/.local/state/ayaneo-2s/controller-before"
 LAST="third run"; run vibration; ok "keeps the chosen level" eq "$(cat "$R/etc/ayaneo-haptics/level")" "35 55 100 0 100"
 LAST="uninstall"; run --uninstall; ok "succeeds" eq $RC 0; ok "no file left" eq "$(ours)" 0; ok "write protection is on again" eq "$(cat "$S/ro")" enabled
