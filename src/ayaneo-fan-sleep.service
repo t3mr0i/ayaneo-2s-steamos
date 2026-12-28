@@ -1,0 +1,13 @@
+[Unit]
+Description=Hand the fan to the firmware while the AYANEO 2S sleeps
+Before=sleep.target
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash /etc/ayaneo-fan/sleep.sh before
+ExecStop=/bin/bash /etc/ayaneo-fan/sleep.sh after
+
+[Install]
+WantedBy=sleep.target

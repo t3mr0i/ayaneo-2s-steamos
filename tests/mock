@@ -1,0 +1,70 @@
+#!/bin/bash
+# Stands in for system commands during tests/run.sh. State lives in $AYA_TEST_ROOT/state.
+R=$AYA_TEST_ROOT S=$R/state K=$(uname -r) C=$(basename "$0")
+echo "$C $*" >>"$S/calls"
+has() { grep -qx -- "$1" "$S/$2" 2>/dev/null; }
+del() { grep -vx -- "$1" "$S/$2" >"$S/$2.n"; mv "$S/$2.n" "$S/$2"; }
+writable() { [ "$(cat "$S/ro")" = disabled ] || { echo "MOCK: system partition is read-only" >&2; echo "$C $*" >>"$S/violations"; exit 9; }; }
+pad() { mkdir -p "$R/sys/class/hidraw/hidraw$1/device"; printf 'HID_ID=0003:000028DE:00001205\nHID_NAME=%s\n' "$2" >"$R/sys/class/hidraw/hidraw$1/device/uevent"; }
+nopad() { rm -f "$R/sys/class/hidraw/hidraw$1/device/uevent"; }
+ip_start() { echo inputplumber.service >>"$S/active"; [ -e "$S/no-pad" ] || pad 8 "Valve Software Steam Deck Controller"; mkdir -p "$R/proc/42"
+  if [ -e "$R/etc/systemd/system/inputplumber.service.d/ayaneo-haptics.conf" ]; then echo /etc/ayaneo-haptics/haptics.so; fi >"$R/proc/42/maps"; }
+case $C in
+  steamos-readonly) case $1 in status) cat "$S/ro" ;; enable) echo enabled >"$S/ro" ;; disable) echo disabled >"$S/ro" ;; esac ;;
+  pgrep) [ -e "$S/game" ] ;;
+  df) printf 'Avail\n%s\n' "$(cat "$S/free")" ;;
+  depmod | sleep) ;;
+  python3) [ ! -e "$S/no-dbus-next" ] ;;
+  sha256sum) cat >/dev/null; grep -qs good ayaneo-platform.c ;;
+  curl) d=$(mktemp -d "$S/dl.XXXX"); mkdir "$d/x"; cat "$S/download" >"$d/x/ayaneo-platform.c"; echo "evil" >"$d/x/dkms.conf"; echo m >"$d/x/Makefile"; tar cz -C "$d" x ;;
+  gcc) while [ $# -gt 0 ]; do [ "$1" = -o ] && echo haptics.so >"$2"; shift; done ;;
+  chown) ;;
+  pacman)
+    [ "$1" = --config ] && shift 2
+    op=$1; shift
+    case $op in
+      -Sp) shift 3; if [ -e "$S/upgrade" ]; then cat "$S/upgrade"; fi; for p in "$@"; do has "$p" pkgs || echo "$p"; done; has pahole pkgs || echo pahole ;;
+      -Qq) has "$1" pkgs ;;
+      -Q) has "$1" pkgs && echo "$1 $([ "$1" = acpi_call-dkms ] && echo 1.2.2-3 || echo 7.2-1)" ;;
+      -Qqo) echo linux-neptune-72 ;;
+      -Si) echo "Version         : $(cat "$S/repo-version")" ;;
+      -S) writable; shift 2; for p in "$@" pahole; do has "$p" pkgs || echo "$p" >>"$S/pkgs"; done
+          mkdir -p "$R/usr/lib/modules/$K/build/include/config"; echo "$K" >"$R/usr/lib/modules/$K/build/include/config/kernel.release" ;;
+      -R) writable; shift; for p in "$@"; do del "$p" pkgs; [ "$p" = acpi_call-dkms ] && del acpi_call/1.2.2 dkms; done; true ;;
+    esac ;;
+  dkms)
+    case $1 in
+      status) grep "^$2/" "$S/dkms" 2>/dev/null | sed "s/\$/, $K, x86_64: installed/" ;;
+      install) writable; has "${2%%/*}" dkms-fail && exit 10; [ "${2%%/*}" != ayaneo-platform ] || [ -d "$R/usr/src/ayaneo-platform-${2#*/}" ] || exit 11; echo "$2" >>"$S/dkms" ;;
+      remove) writable; del "$2" dkms ;;
+    esac ;;
+  modprobe) case $1 in
+      acpi_call) mkdir -p "$R/proc/acpi"; : >"$R/proc/acpi/call"; echo tdp.qam.tdp=15 >>"$S/hhd" ;;
+      ayaneo-platform) mkdir -p "$R/sys/class/leds/ayaneo:rgb:joystick_rings"; echo "[oem] keep off" >"$R/sys/class/leds/ayaneo:rgb:joystick_rings/suspend_mode" ;; esac ;;
+  udevadm) if [ "$1" = trigger ] && [ -e "$R/etc/udev/rules.d/90-ayaneo-led-standby.rules" ]; then echo "oem keep [off]" >"$R/sys/class/leds/ayaneo:rgb:joystick_rings/suspend_mode"; fi ;;
+  systemctl)
+    [ "$1" = --user ] && { shift; u=user-; } || u=''
+    case $1 in
+      is-active) shift; [ "$1" = -q ] && shift; has "$1" active ;;
+      is-enabled) if has "$2" masked; then echo masked; elif has "$2" enabled; then echo enabled; else echo disabled; fi ;;
+      mask) shift; for x in "$@"; do echo "$x" >>"$S/masked"; done ;;
+      unmask) shift; for x in "$@"; do del "$x" masked; done ;;
+      enable) shift; [ "$1" = --now ] && { now=1; shift; }; echo "$u$1" >>"$S/enabled"; [ "$1" = inputplumber.service ] && [ -n "${now:-}" ] && ip_start; true ;;
+      disable) shift; [ "$1" = --now ] && shift; del "$u$1" enabled; if [ "$1" = inputplumber.service ]; then del "$1" active; nopad 8; fi; true ;;
+      restart) [ "$2" = inputplumber.service ] && ip_start; true ;;
+      show) echo 42 ;;
+    esac ;;
+  busctl)
+    case "$*" in
+      --user*TdpLimitMax) [ -e "$R/etc/steamos-manager/remotes.d/ayaneo-tdp.toml" ] && echo "u 30" ;;
+      *Enabled) if [ -e "$S/no-return" ] && [ -e "$R/etc/ayaneo-haptics/haptics.so" ]; then exit 1; fi; echo "b true" ;;
+      *TargetDevices) echo 'as 1 "/org/shadowblip/InputPlumber/devices/target/gamepad0"' ;;
+    esac ;;
+  hhdctl)
+    op=$1; shift
+    case $op in
+      get) [ "$1" = tdp.qam.tdp ] && [ ! -e "$R/proc/acpi/call" ] && exit 0; sed -n "s/^$1=//p" "$S/hhd" | tail -1 ;;
+      set) for x in "$@"; do echo "$x" >>"$S/hhd"; case $x in controllers.handheld.controller_mode.mode=disabled) [ -e "$S/hhd-stuck" ] || nopad 7 ;; controllers.handheld.controller_mode.mode=*) pad 7 "Steam Controller (HHD)" ;; esac; done ;;
+    esac ;;
+  *) echo "MOCK: unknown command $C" >&2; exit 99 ;;
+esac

@@ -1,0 +1,136 @@
+# Findings
+
+Everything learned on one AYANEO 2S between 23 and 28 December 2026: what was wrong, what fixed it, and what did not.
+
+Device: AYANEO 2S, Ryzen 7 7840U, Radeon 780M, BIOS 2.16_S20 (March 2024), SteamOS 3.9.10, kernel
+7.2.15-valve-stable3.9-3-1-neptune-72, HHD 4.1.12, SteamOS Manager 26.4.1, InputPlumber 0.78.0. A community setup script
+for SteamOS 3.8 had been run on it before.
+
+## Power limit
+
+**Problem.** HHD offered a TDP setting but logged errors. Without a limit, 16 busy threads drew 18 W, then 16 W.
+
+**Cause.** HHD talks to the chip through the kernel module `acpi_call`, which was missing. The community script had
+downloaded it but not installed it. The likely reason: the kernel headers unpack to about 330 MB, 333 MB were free, and
+pacman wants a reserve. The system partition is compressed, so the headers really take about 116 MB.
+
+**Fix.** Install the headers and `acpi_call-dkms` without pacman's space check, for that one transaction. The build also
+needs `pahole`, which pacman pulls in.
+
+| Limit in HHD | Chip power under full load, settled | Work units in 20 s |
+|---|---|---|
+| none effective | 16 W | 496 |
+| 15 W | 17 W | 524 |
+| 8 W | 10 W | 299 |
+
+The chip draws 2 W more than the setting because HHD allows a small boost. Steam's performance overlay shows a higher
+number still. That is most likely the battery drain of the whole device: at a 7 W limit the chip drew 9 W and the
+battery supplied about 18 W.
+
+**HHD bug.** Going from more than 13 W to 9 to 13 W makes HHD 4.1.12 jump to 8 W. Its power profile service reports the
+profile "power" back to itself, which loads that profile's default. Setting the value a second time holds. The bridge in this
+project does that for you.
+
+## TDP slider in Steam
+
+SteamOS Manager had no `TdpLimit1` interface for the 2S. Version 26.4.1 can take one from another service through a file in
+`/etc/steamos-manager/remotes.d`. A small user service provides it and passes the value to HHD. If you switch the TDP limit
+off in Steam, Steam sends the maximum, 30 W.
+
+## Controller
+
+HHD setups mask InputPlumber, so HHD owned the controller and Steam saw an Xbox pad or HHD's own controller. With HHD's
+controller mode off and InputPlumber running, Steam sees `28DE:12F0`, a Steam Deck controller, and the real pad is hidden.
+HHD releases its controller only after a delay, up to 45 seconds. The power button goes back to SteamOS too
+(`hhd.settings.powerbuttond=false`), because HHD answered it with hibernation, which failed twice with "Device or resource
+busy" and made waking up take 13 to 20 seconds.
+
+## Vibration
+
+AYANEO advertises the HD linear motor of the Nintendo Switch. Under Linux the pad appears as an Xbox 360 controller, which
+only knows two strengths and no frequency. InputPlumber also turns Steam's fine haptic ticks into 50 or 150 ms rumble.
+
+Blind test on the device, graded from 0 (bad) to 6 (great):
+
+| Pattern | Channel A, "strong" | Channel B, "weak" |
+|---|---|---|
+| full strength | 0 | 3 |
+| 40 % | 3 | 5 |
+| 20 ms clicks | 6 | 6 |
+| rising and falling | 5 | 6 |
+
+So channel B should lead, A should stay low, and ticks should last 20 ms. `src/haptics.c` does that inside the InputPlumber
+service. In a direct comparison with plain rumble at 19 % the finest of its three levels won. Both channels are felt in the
+whole device, not left and right.
+
+Dead ends:
+
+- Turning the driver gain down helps, but 50 % is still too strong and at 19 % the clicks lose their edge.
+- InputPlumber's profile for the 2S also lists the pad as "Nintendo Co., Ltd. Pro Controller" on the same port, so a Switch
+  mode with real HD haptics may exist. No way to switch was found.
+- AYANEO's controller firmware V1.6 (20 KB) is encrypted. Reading it gave nothing, and it was not flashed.
+
+A lead for others: on the SLIDE, [dimitriuz](https://github.com/dimitriuz/ayaneo-slide-fixes/blob/HEAD/docs/GAMEPAD-PROTOCOL.md)
+found that the pad's chip takes settings such as dead zone, stick sensitivity and motor strength over a serial port. The 2S
+has a port at the same address (`ttyS2`, 0x3e8). It was not tried here, because the chip cannot tell you its current settings.
+
+## Joystick lights
+
+Without a driver the firmware lets the rings breathe white during sleep. `ayaneo-platform` supports the 2S and has a sleep
+mode `off`. A udev rule sets it at every start. Unloading the driver by hand can crash the kernel, so removal waits for a
+restart. On the SLIDE the same driver delays sleep by 15 to 30 seconds because of its charging thread. On the 2S that thread
+does not run.
+
+## Fan
+
+The kernel driver `ayaneo_ec` controls the fan. In automatic mode, 15 W limit, all threads busy:
+
+| Time | Fan | CPU | GPU |
+|---|---|---|---|
+| idle | 1790 rpm | 34 °C | 32 °C |
+| 20 s | 2430 rpm | 49 °C | 42 °C |
+| 56 s | 2620 rpm | 52 °C | 44 °C |
+
+Fixed speeds: 20 % is about 1500 rpm, 25 % about 1800, 30 % about 2100. The percentage the driver reports in automatic mode
+follows a different scale (61 % at 1790 rpm), so do not compare the two.
+
+52 °C under full load leaves a lot of room, the chip only slows down near 100 °C. The curve in `modules/fan.sh` uses that room.
+Its effect on noise and temperature has not been measured yet.
+
+HHD puts the fan back to automatic when it stops. If HHD is killed hard, the fan keeps its last speed until HHD runs again.
+
+No published fan curve for the 2S turned up. Reviews measured about
+[55 dB at full speed](https://overkill.wtf/posts/ayaneo-2s-review).
+
+## Graphics clock
+
+The GPU was stuck at 1300 MHz, idle or busy, because the driver got an empty clock table from the firmware (0 to 0 MHz). A
+complete shutdown fixed it: 800 to 2700 MHz since then. The cause is unknown. If it comes back, shut down instead of
+restarting.
+
+## Sleep
+
+- `s2idle` is the only sleep state. The firmware does not declare low-power idle and has no AMD power management device, so
+  the kernel driver `amd_pmc` has nothing to work with.
+- Sleep from the desktop worked anyway, for a whole night on the charger.
+- Away from the charger, a battery at 44 % (21.6 Wh) was empty when the device was next switched on five days later.
+- AYANEO's BIOS 20241112 "adds system sleep". Not tried here. There is also an embedded controller update from 20240526.
+- The closely related SuiPlay0X1 needed about [26 seconds to fall asleep](https://github.com/ublue-os/bazzite/issues/4976) on
+  an older kernel. Wait half a minute before you judge a sleep test.
+
+## Motion sensor
+
+The firmware calls it BMI0160. The driver `bmi160_i2c` reads chip id 0 and then only zeros. The driver for the BMI260,
+which some firmwares announce under that name, also reads 0, even when it goes first. The sensor or its connection may be
+broken on this device. `experiments/motion-sensor.sh` repeats the attempt and undoes itself.
+
+## USB-C and display
+
+Plugging a keyboard into USB-C made the port report a new display hundreds of times in ten seconds. About 1000 driver tasks
+piled up and the network dropped for a moment. They cleared after half an hour. The cause is unknown. Try another cable if
+you see this.
+
+## Not needed
+
+BIOS and SSD have no updates in the Linux firmware service. The CPU driver (`amd-pstate-epp`), compressed swap and the SSD
+power mode are already set well by SteamOS.

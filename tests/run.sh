@@ -1,0 +1,76 @@
+#!/bin/bash
+# Runs install.sh against a fake device in a temporary folder. Needs neither root nor an AYANEO.   bash tests/run.sh
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd) K=$(uname -r) N=0 BAD=0
+W=$(mktemp -d "${TMPDIR:-/tmp}/aya-test.XXXXXX"); trap 'rm -rf "${W:?}/aya"; rmdir "$W"' EXIT
+BIN=$W/aya/bin; mkdir -p "$BIN"
+for c in steamos-readonly pgrep df depmod sleep python3 sha256sum curl gcc chown pacman dkms modprobe udevadm systemctl busctl hhdctl; do ln -s "$HERE/mock" "$BIN/$c"; done
+export AYA_TEST_STEP=0
+
+fresh() { # a 2S after a typical HHD setup: InputPlumber masked, no headers, write protection on
+  N=$((N + 1)); R=$W/aya/$N; S=$R/state; export AYA_TEST_ROOT=$R; LAST=$1
+  mkdir -p "$S" "$R/home" "$R/etc" "$R/usr/bin" "$R/usr/src" "$R/usr/share/inputplumber/devices" "$R/sys/class/dmi/id" "$R/sys/class/hwmon/hwmon5" "$R/sys/class/hidraw/hidraw7/device" "$R/usr/lib/modules/$K" "$R/run"
+  echo "AYANEO 2S" >"$R/sys/class/dmi/id/product_name"; echo 'ID=steamos' >"$R/etc/os-release"; printf '[options]\nCheckSpace\n' >"$R/etc/pacman.conf"
+  echo linux-neptune-72 >"$R/usr/lib/modules/$K/pkgbase"
+  printf 'product_name: AYANEO 2S\nphys_path: usb-0000:c4:00.3-4/input0\n' >"$R/usr/share/inputplumber/devices/50-ayaneo_2s.yaml"
+  printf '#!/bin/bash\necho inputplumber 0.78.0\n' >"$R/usr/bin/inputplumber"; chmod +x "$R/usr/bin/inputplumber"
+  ln -s "$HERE/mock" "$R/usr/bin/hhdctl"; : >"$R/usr/bin/hhd.steamos"
+  printf 'HID_ID=0003:000028DE:00001205\nHID_NAME=Steam Controller (HHD)\n' >"$R/sys/class/hidraw/hidraw7/device/uevent"
+  echo ayaneo_ec >"$R/sys/class/hwmon/hwmon5/name"; echo 1 >"$R/sys/class/hwmon/hwmon5/pwm1_enable"; echo 77 >"$R/sys/class/hwmon/hwmon5/pwm1"
+  echo enabled >"$S/ro"; echo 333 >"$S/free"; echo 7.2-1 >"$S/repo-version"; echo good >"$S/download"
+  printf 'linux-neptune-72\ndkms\n' >"$S/pkgs"; echo "hhd@$(id -un).service" >"$S/active"
+  printf 'inputplumber.service\ninputplumber.socket\n' >"$S/masked"; : >"$S/dkms"; : >"$S/enabled"
+  printf '%s\n' controllers.handheld.controller_mode.mode=hori_steam shortcuts.controller.xbox_b=hhd_expanded shortcuts.controller.xbox_y=tdp_cycle \
+    shortcuts.controller.allow_select=True hhd.settings.powerbuttond=True tdp.qam.fan.mode=disabled >"$S/hhd"
+}
+run() { PATH="$BIN:$PATH" /bin/bash "$HERE/../install.sh" "$@" >"$S/out" 2>&1 </dev/null; RC=$?; }
+hhd() { sed -n "s/^$1=//p" "$S/hhd" | tail -1; }
+ok() { if "${@:2}"; then printf 'ok    %s: %s\n' "$LAST" "$1"; else printf 'FAIL  %s: %s\n' "$LAST" "$1"; sed 's/^/        /' "$S/out" | tail -25; BAD=$((BAD + 1)); fi; }
+eq() { [ "$1" = "$2" ]; }
+says() { grep -q -- "$1" "$S/out"; }
+untouched() { [ -z "$(find "$R/etc" -type f ! -name os-release ! -name pacman.conf)" ] && ! grep -qsE '^(dkms (install|remove)|modprobe|pacman (--config|-R))' "$S/calls"; }
+ours() { find "$R/etc" "$R/home/.local/share" "$R/home/.config" -type f ! -name os-release ! -name pacman.conf 2>/dev/null | wc -l | tr -d ' '; }
+
+fresh "wrong model"; echo "ROG Ally" >"$R/sys/class/dmi/id/product_name"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched
+fresh "wrong system"; echo 'ID=arch' >"$R/etc/os-release"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched
+fresh "game running"; : >"$S/game"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched
+fresh "check"; run --check; ok "succeeds" eq $RC 0; ok "changes nothing" untouched; ok "lists all modules" eq "$(grep -c 'not installed' "$S/out")" 6
+
+fresh "default install"; run; ok "succeeds" eq $RC 0; ok "leaves the fan alone" eq "$(hhd tdp.qam.fan.mode)" disabled
+fresh "full install"; run tdp leds slider controller vibration fan; ok "succeeds" eq $RC 0; ok "write protection is on again" eq "$(cat "$S/ro")" enabled
+ok "never wrote to the read-only partition" test ! -e "$S/violations"
+ok "lights go dark" grep -q '\[off\]' "$R/sys/class/leds/ayaneo:rgb:joystick_rings/suspend_mode"
+ok "own dkms.conf, not the downloaded one" grep -q '^PACKAGE_VERSION="0.3.5.eb849d5"' "$R/usr/src/ayaneo-platform-0.3.5.eb849d5/dkms.conf"
+ok "controller moved to InputPlumber" eq "$(hhd controllers.handheld.controller_mode.mode)" disabled
+ok "vibration level 1" eq "$(cat "$R/etc/ayaneo-haptics/level")" "25 40 100 0 100"
+ok "fan curve on" eq "$(hhd tdp.qam.fan.mode)" manual_edge
+ok "update keep list is complete" eq "$(grep -c ^/etc "$R/etc/atomic-update.conf.d/ayaneo-2s.conf")" 8
+cp "$R/home/.local/state/ayaneo-2s/controller-before" "$S/before"; F1=$(ours)
+LAST="second run"; run --vibration-level 2 tdp leds slider controller vibration fan; ok "succeeds" eq $RC 0; ok "same files" eq "$(ours)" "$F1"; ok "level changed" eq "$(cat "$R/etc/ayaneo-haptics/level")" "35 55 100 0 100"
+ok "remembered state is untouched" cmp -s "$S/before" "$R/home/.local/state/ayaneo-2s/controller-before"
+LAST="third run"; run vibration; ok "keeps the chosen level" eq "$(cat "$R/etc/ayaneo-haptics/level")" "35 55 100 0 100"
+LAST="uninstall"; run --uninstall; ok "succeeds" eq $RC 0; ok "no file left" eq "$(ours)" 0; ok "write protection is on again" eq "$(cat "$S/ro")" enabled
+ok "controller back at HHD" eq "$(hhd controllers.handheld.controller_mode.mode)" hori_steam; ok "button setting restored" eq "$(hhd hhd.settings.powerbuttond)" true
+ok "InputPlumber masked as before" grep -qx inputplumber.service "$S/masked"; ok "fan back at the firmware" eq "$(hhd tdp.qam.fan.mode)" disabled
+ok "packages as before" eq "$(sort "$S/pkgs" | xargs)" "dkms linux-neptune-72"; ok "no kernel module left" test ! -s "$S/dkms"
+
+fresh "write protection was off"; echo disabled >"$S/ro"; run tdp; ok "stays off" eq "$(cat "$S/ro")" disabled
+fresh "pacman wants an upgrade"; echo dkms >"$S/upgrade"; run tdp; ok "refuses" eq $RC 1; ok "installs nothing" untouched; ok "says why" says "would replace the installed package dkms"
+fresh "pacman wants a kernel"; echo linux-neptune-73 >"$S/upgrade"; run tdp; ok "refuses" eq $RC 1; ok "installs nothing" untouched
+fresh "headers do not match"; echo 7.3-1 >"$S/repo-version"; run tdp; ok "refuses" eq $RC 1; ok "installs nothing" untouched
+fresh "disk full"; echo 100 >"$S/free"; run tdp; ok "refuses" eq $RC 1; ok "installs nothing" untouched
+fresh "driver build fails"; echo ayaneo-platform >"$S/dkms-fail"; run; ok "reports it" eq $RC 1; ok "names the module" says "leds *FAILED"; ok "write protection is on again" eq "$(cat "$S/ro")" enabled; ok "other modules still installed" says "vibration *ok"
+fresh "manipulated driver download"; echo evil >"$S/download"; run leds; ok "refuses" eq $RC 1; ok "nothing in /usr/src" test ! -e "$R/usr/src/ayaneo-platform-0.3.5.eb849d5"
+fresh "HHD keeps the controller"; : >"$S/hhd-stuck"; run controller; ok "reports it" eq $RC 1; ok "old mode restored" eq "$(hhd controllers.handheld.controller_mode.mode)" hori_steam; ok "InputPlumber stays masked" grep -qx inputplumber.service "$S/masked"
+fresh "InputPlumber finds no controller"; : >"$S/no-pad"; run controller; ok "reports it" eq $RC 1; ok "old mode restored" eq "$(hhd controllers.handheld.controller_mode.mode)" hori_steam
+fresh "controller lost after the vibration change"; run controller; : >"$S/no-return"; run vibration; ok "reports it" eq $RC 1; ok "removed again" test ! -e "$R/etc/ayaneo-haptics"
+fresh "no HHD"; : >"$S/active"; run; ok "reports it" eq $RC 1; ok "explains it" says "Handheld Daemon (HHD) is not installed"; ok "lights still work" says "leds *ok"
+fresh "uninstall without install"; run --uninstall; ok "succeeds" eq $RC 0; ok "HHD keeps the controller" eq "$(hhd controllers.handheld.controller_mode.mode)" hori_steam
+fresh "bad argument"; run nonsense; ok "refuses" eq $RC 2; ok "changes nothing" test ! -e "$S/calls"
+
+fresh "fan helper"; P=$R/sys/class/hwmon/hwmon5; /bin/bash "$HERE/../src/fan-sleep.sh" before; ok "firmware during sleep" eq "$(cat "$P/pwm1_enable")" 2
+echo 160 >"$P/pwm1"; /bin/bash "$HERE/../src/fan-sleep.sh" after; ok "curve and speed return" eq "$(cat "$P/pwm1_enable") $(cat "$P/pwm1")" "1 77"
+echo 2 >"$P/pwm1_enable"; /bin/bash "$HERE/../src/fan-sleep.sh" before; /bin/bash "$HERE/../src/fan-sleep.sh" after; ok "leaves automatic mode alone" eq "$(cat "$P/pwm1_enable")" 2
+
+[ $BAD = 0 ] && echo "ALL OK" || echo "$BAD FAILED"
+exit $((BAD > 0))
