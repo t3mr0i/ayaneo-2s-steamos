@@ -38,7 +38,7 @@ fresh "wrong system"; echo 'ID=arch' >"$R/etc/os-release"; run; ok "refuses" eq 
 fresh "game running"; : >"$S/game"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched
 fresh "check"; run --check; ok "succeeds" eq $RC 0; ok "changes nothing" untouched; ok "lists all modules" eq "$(grep -c 'not installed' "$S/out")" 8
 
-fresh "full install"; run; ok "succeeds" eq $RC 0; ok "write protection is on again" eq "$(cat "$S/ro")" enabled
+fresh "full install"; run; ok "succeeds" eq $RC 0; ok "asks for a full restart" says "Shut the device down"; ok "write protection is on again" eq "$(cat "$S/ro")" enabled
 ok "never wrote to the read-only partition" test ! -e "$S/violations"
 ok "lights go dark" grep -q '\[off\]' "$R/sys/class/leds/ayaneo:rgb:joystick_rings/suspend_mode"
 ok "own dkms.conf, not the downloaded one" grep -q '^PACKAGE_VERSION="0.3.5.eb849d5"' "$R/usr/src/ayaneo-platform-0.3.5.eb849d5/dkms.conf"
@@ -59,7 +59,7 @@ run --vibration-strength 0 vibration; ok "0 means off" eq "$(cat "$R/etc/ayaneo-
 LAST="update of an older installation"; rm "$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"; run --check; ok "says that it is outdated" says "controller *outdated"
 run controller; ok "succeeds" eq $RC 0; ok "adds the rule" test -e "$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"; ok "controller did not restart" says "already active"
 echo 'ATTRS{phys}=="usb-0000:c4:00.3-4/input0", MODE:="0000"' >"$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"; run --check; ok "notices the first version of the rule" says "controller *outdated"
-run controller; ok "replaces it" grep -q 'DEVPATH=="\*/0000:c4:00.3/usb' "$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"
+run controller; ok "asks for no restart" eq "$(grep -c 'Shut the device down' "$S/out")" 0; ok "replaces it" grep -q 'DEVPATH=="\*/0000:c4:00.3/usb' "$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"
 LAST="check after a SteamOS update"; mv "$EC" "$S/ec"; run --check; ok "says that the driver is missing" says "charge *driver missing"
 mv "$S/ec" "$EC"; ok "chosen charge limit is kept" eq "$(cat "$R/etc/ayaneo-charge/limit")" 80
 echo tdp.amd_energy.gpu_freq.mode=manual >>"$S/hhd"

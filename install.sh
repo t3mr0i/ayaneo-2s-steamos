@@ -59,5 +59,7 @@ keep_list
 
 say "Summary ($MODE)"; printf '%s' "$SUMMARY"
 echo "Write protection: $(steamos-readonly status 2>/dev/null). Log: $ST/install.log"
-[ "$MODE" = install ] && [ $BAD = 0 ] && echo "Shut the device down completely once and switch it on again, then try it."
+# controller and standby work at once, everything else is only proven after a full restart
+[ "$MODE" = install ] && [ $BAD = 0 ] && [ -n "$(echo " $PICK " | sed 's/ controller / /; s/ standby / /' | xargs)" ] &&
+  echo "Shut the device down completely once and switch it on again, then try it."
 exit $BAD
