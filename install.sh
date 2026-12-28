@@ -6,7 +6,7 @@
 #   sudo ./install.sh --uninstall [module ...] undo, newest layer first
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-MODULES="tdp leds slider controller vibration fan charge standby"
+MODULES="tdp leds slider controller vibration fan charge standby sensor"
 MODE=install PICK='' STRENGTH=''
 
 usage() { sed -n '2,6s/^# \{0,1\}//p' "$0"; echo "Modules: $MODULES"; echo "Option:  --vibration-strength 0-100   0 is off, default 7 (asks if you run it in a terminal)"; }
@@ -43,7 +43,7 @@ RO_BEFORE=$(steamos-readonly status 2>/dev/null)
 trap 'protect_root; [ -n "$T" ] || chown -R "$U:" "$ST"' EXIT
 
 ORDER=$MODULES
-[ "$MODE" = remove ] && ORDER="standby charge fan vibration controller slider leds tdp"
+[ "$MODE" = remove ] && ORDER="sensor standby charge fan vibration controller slider leds tdp"
 SUMMARY='' BAD=0
 for m in $ORDER; do
   case " $PICK " in *" $m "*) ;; *) continue ;; esac
@@ -59,7 +59,7 @@ keep_list
 
 say "Summary ($MODE)"; printf '%s' "$SUMMARY"
 echo "Write protection: $(steamos-readonly status 2>/dev/null). Log: $ST/install.log"
-# controller and standby work at once, everything else is only proven after a full restart
-[ "$MODE" = install ] && [ $BAD = 0 ] && [ -n "$(echo " $PICK " | sed 's/ controller / /; s/ standby / /' | xargs)" ] &&
+# controller, standby and sensor work at once, everything else is only proven after a full restart
+[ "$MODE" = install ] && [ $BAD = 0 ] && [ -n "$(echo " $PICK " | sed 's/ controller / /; s/ standby / /; s/ sensor / /' | xargs)" ] &&
   echo "Shut the device down completely once and switch it on again, then try it."
 exit $BAD

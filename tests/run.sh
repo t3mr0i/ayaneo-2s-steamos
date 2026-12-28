@@ -18,6 +18,7 @@ fresh() { # a 2S after a typical HHD setup: InputPlumber masked, no headers, wri
   ln -s "$HERE/mock" "$R/usr/bin/hhdctl"; : >"$R/usr/bin/hhd.steamos"
   printf 'HID_ID=0003:000028DE:00001205\nHID_NAME=Steam Controller (HHD)\n' >"$R/sys/class/hidraw/hidraw7/device/uevent"
   echo ayaneo_ec >"$R/sys/class/hwmon/hwmon5/name"; echo 1 >"$R/sys/class/hwmon/hwmon5/pwm1_enable"; echo 77 >"$R/sys/class/hwmon/hwmon5/pwm1"
+  I=$R/sys/bus/i2c/devices/i2c-BMI0160:00/iio:device0; mkdir -p "$I"; for f in accel_x accel_y accel_z anglvel_x anglvel_y anglvel_z; do echo 0 >"$I/in_${f}_raw"; done
   mkdir -p "$R/proc" "$R/sys/kernel/debug/dri/0" "$R/run/ayaneo-standby"; echo "amdgpu 1 0 - Live 0x0" >"$R/proc/modules"; echo 0 >"$R/sys/kernel/debug/dri/0/amdgpu_dm_disable_hpd"
   echo enabled >"$S/ro"; echo 333 >"$S/free"; echo 7.2-1 >"$S/repo-version"; echo good >"$S/download"; echo 0C700E8E7EC1F5A7FB529FA >"$S/ec-version"
   printf 'linux-neptune-72\ndkms\n' >"$S/pkgs"; echo "hhd@$(id -un).service" >"$S/active"
@@ -36,7 +37,7 @@ ours() { find "$R/etc" "$R/home/.local/share" "$R/home/.config" -type f ! -name 
 fresh "wrong model"; echo "ROG Ally" >"$R/sys/class/dmi/id/product_name"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched
 fresh "wrong system"; echo 'ID=arch' >"$R/etc/os-release"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched
 fresh "game running"; : >"$S/game"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched
-fresh "check"; run --check; ok "succeeds" eq $RC 0; ok "changes nothing" untouched; ok "lists all modules" eq "$(grep -c 'not installed' "$S/out")" 8
+fresh "check"; run --check; ok "succeeds" eq $RC 0; ok "changes nothing" untouched; ok "lists all modules" eq "$(grep -c 'not installed' "$S/out")" 9
 
 fresh "full install"; run; ok "succeeds" eq $RC 0; ok "asks for a full restart" says "Shut the device down"; ok "write protection is on again" eq "$(cat "$S/ro")" enabled
 ok "never wrote to the read-only partition" test ! -e "$S/violations"
@@ -46,7 +47,7 @@ ok "controller moved to InputPlumber" eq "$(hhd controllers.handheld.controller_
 ok "vibration strength 7" eq "$(cat "$R/etc/ayaneo-haptics/level")" "4 7 34 0 100"
 ok "built-in pad stays hidden after sleep" grep -qs 'TEST=="/sys/fs/cgroup/system.slice/inputplumber.service".*MODE:="0000"' "$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"
 ok "fan curve on" eq "$(hhd tdp.qam.fan.mode)" manual_edge
-ok "update keep list is complete" eq "$(grep -c ^/etc "$R/etc/atomic-update.conf.d/ayaneo-2s.conf")" 17
+ok "update keep list is complete" eq "$(grep -c ^/etc "$R/etc/atomic-update.conf.d/ayaneo-2s.conf")" 18
 EC=$R/usr/lib/modules/$K/updates/ayaneo-2s/ayaneo-ec.ko
 ok "corrected battery driver built" grep -qs AYANEO2S "$EC"; ok "SteamOS' own driver file stays" test -e "$R/usr/lib/modules/$K/kernel/drivers/platform/x86/ayaneo-ec.ko.zst"
 ok "build folder is gone" test ! -e "$R/run/ayaneo-ec-build"; ok "asks for a restart" says "starts with the next restart"
@@ -83,6 +84,8 @@ fresh "HHD keeps the controller"; : >"$S/hhd-stuck"; run controller; ok "reports
 fresh "InputPlumber finds no controller"; : >"$S/no-pad"; run controller; ok "reports it" eq $RC 1; ok "old mode restored" eq "$(hhd controllers.handheld.controller_mode.mode)" hori_steam
 fresh "controller lost after the vibration change"; run controller; : >"$S/no-return"; run vibration; ok "reports it" eq $RC 1; ok "removed again" test ! -e "$R/etc/ayaneo-haptics"
 fresh "no HHD"; : >"$S/active"; run; ok "reports it" eq $RC 1; ok "explains it" says "Handheld Daemon (HHD) is not installed"; ok "lights still work" says "leds *ok"
+fresh "silent motion sensor"; run sensor; ok "succeeds" eq $RC 0; ok "keeps both drivers away" eq "$(grep -c ^blacklist "$R/etc/modprobe.d/ayaneo-silent-sensor.conf")" 2; ok "unloads them" grep -q "^modprobe -r bmi160_i2c bmi270_i2c" "$S/calls"
+fresh "working motion sensor"; echo 16384 >"$R/sys/bus/i2c/devices/i2c-BMI0160:00/iio:device0/in_accel_z_raw"; run sensor; ok "succeeds" eq $RC 0; ok "leaves it alone" untouched; ok "says so" says "nothing to do"; run --check; ok "shows it as not needed" says "sensor *not needed"
 fresh "uninstall without install"; run --uninstall; ok "succeeds" eq $RC 0; ok "HHD keeps the controller" eq "$(hhd controllers.handheld.controller_mode.mode)" hori_steam
 fresh "bad strength"; run --vibration-strength 101 vibration; ok "refuses" eq $RC 2; ok "changes nothing" test ! -e "$S/calls"
 fresh "bad argument"; run nonsense; ok "refuses" eq $RC 2; ok "changes nothing" test ! -e "$S/calls"

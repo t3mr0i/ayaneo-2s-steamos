@@ -6,7 +6,7 @@ joystick lights off during sleep and runs the fan more quietly.
 
 **Status:** worked out on one device in December 2026. This installer has run there once, on a system
 that already had the packages and drivers. A first installation from scratch has only been simulated, and the newest modules,
-`charge` and `standby`, have not proven themselves on the device yet. Read [what was tested](#what-was-tested) before you use it.
+`charge`, `standby` and `sensor`, have not proven themselves on the device yet. Read [what was tested](#what-was-tested) before you use it.
 
 | Module | Before | After |
 |---|---|---|
@@ -18,6 +18,7 @@ that already had the packages and drivers. A first installation from scratch has
 | `fan` | 2540 rpm after a minute of full load at 15 W | 1500 rpm, 2 °C warmer, see [Fan](#fan) |
 | `charge` | The battery always charges to 100 % | Charge limit in Steam's settings, for example 80 %. **New, not run on the real battery yet**, see [Charge limit](#charge-limit) |
 | `standby` | Falling asleep sometimes takes one to two minutes with a black screen | Meant to take under a second every time. **New, not proven yet**, see [Sleep](#sleep) |
+| `sensor` | A silent motion sensor is asked thousands of times a second, which keeps 9 % of a processor core busy | Its driver stays away. Does nothing if your sensor works. **New, not run on the device yet** |
 
 ## Install
 
@@ -25,7 +26,7 @@ You need SteamOS 3.9 on an AYANEO 2S, a password for your user (`passwd`) and
 [Handheld Daemon](https://github.com/hhd-dev/hhd) (HHD) 4.1 or newer, already running. HHD's own installer refuses to
 run on SteamOS. On the device used here it most likely came from a
 [community setup for the SuiPlay0X1](https://www.reddit.com/r/ayaneo/comments/1vd9kgu/how_i_turned_my_suiplay0x1_into_an_ayaneo_2s/),
-which this project has not reviewed. `leds`, `vibration`, `charge` and `standby` do not need HHD.
+which this project has not reviewed. `leds`, `vibration`, `charge`, `standby` and `sensor` do not need HHD.
 
 Close your game, switch to desktop mode and open Konsole. Have a keyboard ready: the controller drops out for up to a
 minute, and the script asks you how strong the vibration should be.
@@ -38,10 +39,10 @@ sudo ./install.sh
 ```
 
 `--check` changes nothing. It lists the modules and says which ones cannot run and why. After the installation, shut the
-device down completely and switch it on again. Without module names the script installs all eight, including the new `charge` and `standby`.
+device down completely and switch it on again. Without module names the script installs all nine, including the new `charge`, `standby` and `sensor`.
 
 ```bash
-sudo ./install.sh tdp slider controller vibration leds fan standby   # everything except the charge limit
+sudo ./install.sh tdp slider controller vibration leds fan standby sensor   # everything except the charge limit
 sudo ./install.sh vibration fan            # only these modules
 sudo ./install.sh --vibration-strength 10 vibration   # 0 is off, 100 is full, default 7
 sudo ./install.sh --uninstall              # undo everything

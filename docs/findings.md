@@ -263,6 +263,10 @@ The firmware calls it BMI0160. The driver `bmi160_i2c` reads chip id 0 and then 
 which some firmwares announce under that name, also reads 0, even when it goes first. The sensor or its connection may be
 broken on this device. `experiments/motion-sensor.sh` repeats the attempt and undoes itself.
 
+InputPlumber reads the sensor all the time, although it only gets zeros. Measured on the idle desktop, on battery: about 4800 interrupts
+a second from the sensor's I2C bus, all on processor 3, 9 % of one core for InputPlumber, 6.0 W for the whole device. `sensor` checks that all six values stay at
+0 and then blacklists both drivers. The effect on the power draw still has to be measured.
+
 ## USB-C and display
 
 Plugging a keyboard into USB-C made the port report a new display hundreds of times in ten seconds. About 1000 driver tasks
