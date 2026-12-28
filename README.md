@@ -4,8 +4,9 @@ One script that makes an AYANEO 2S behave more like a Steam Deck under SteamOS 3
 TDP slider to Steam's own menu, hands the buttons back to Steam, softens the vibration, turns the joystick lights off
 during sleep and runs the fan more quietly.
 
-**Status:** worked out on one device in December 2026. The single steps ran there, this combined installer has only run
-against a simulated device so far. Read [what was tested](#what-was-tested) before you use it.
+**Status:** worked out on one device in December 2026. This installer has run there once, on a system
+that already had the packages and drivers. A first installation from scratch has only been simulated. Read
+[what was tested](#what-was-tested) before you use it.
 
 | Module | Before | After |
 |---|---|---|
@@ -109,9 +110,11 @@ Each step was developed and run on one AYANEO 2S with SteamOS 3.9.10, kernel 7.2
 - **On the device:** `tdp`, `slider`, `controller`, `vibration` and `leds` as separate scripts, one after another. Power
   limit, slider and vibration were confirmed by measurement or by hand. After a full shutdown the power limit and the light
   setting were still there. After one sleep of twelve minutes the controller, the power limit and the vibration setting were
-  too. The fan curve was measured, but only with the measuring tool.
-- **In simulation only:** this combined installer. `tests/run.sh` runs it against a fake device, including failed builds,
-  a controller that does not come back, repeated runs and removal. It has not run on real hardware yet.
+  too. The fan curve was measured with the measuring tool.
+- **This installer on the device:** one run over the separate scripts. All six modules reported ok, the controller came
+  back, write protection was on again, and the idle fan went from 1850 to 1510 rpm.
+- **In simulation only:** a first installation from scratch and `--uninstall`. `tests/run.sh` runs both against a fake
+  device, including failed builds, a controller that does not come back and repeated runs.
 - **Not confirmed yet:** the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
   vibration after a restart, the fan service before sleep, and the fan curve in a long game.
 
