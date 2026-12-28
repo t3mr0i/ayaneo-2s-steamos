@@ -1,10 +1,10 @@
 #!/bin/bash
 # Stands in for system commands during tests/run.sh. State lives in $AYA_TEST_ROOT/state.
-R=$AYA_TEST_ROOT S=$R/state K=$(uname -r) C=$(basename "$0")
+R=$AYA_TEST_ROOT S=$R/state K=$(uname -r) C=$(basename "$0") ALL=$*
 echo "$C $*" >>"$S/calls"
 has() { grep -qx -- "$1" "$S/$2" 2>/dev/null; }
 del() { grep -vx -- "$1" "$S/$2" >"$S/$2.n"; mv "$S/$2.n" "$S/$2"; }
-writable() { [ "$(cat "$S/ro")" = disabled ] || { echo "MOCK: system partition is read-only" >&2; echo "$C $*" >>"$S/violations"; exit 9; }; }
+writable() { [ "$(cat "$S/ro")" = disabled ] || { echo "MOCK: system partition is read-only" >&2; echo "$C $ALL" >>"$S/violations"; exit 9; }; }
 pad() { mkdir -p "$R/sys/class/hidraw/hidraw$1/device"; printf 'HID_ID=0003:000028DE:00001205\nHID_NAME=%s\n' "$2" >"$R/sys/class/hidraw/hidraw$1/device/uevent"; }
 nopad() { rm -f "$R/sys/class/hidraw/hidraw$1/device/uevent"; }
 ip_start() { echo inputplumber.service >>"$S/active"; [ -e "$S/no-pad" ] || pad 8 "Valve Software Steam Deck Controller"; mkdir -p "$R/proc/42"
