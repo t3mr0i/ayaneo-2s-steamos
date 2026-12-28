@@ -42,7 +42,7 @@ device down completely and switch it on again. Without module names the script i
 ```bash
 sudo ./install.sh tdp slider controller vibration leds fan   # everything except the charge limit
 sudo ./install.sh vibration fan            # only these modules
-sudo ./install.sh --vibration-strength 10 vibration   # 0 is off, 100 is full, default 5
+sudo ./install.sh --vibration-strength 10 vibration   # 0 is off, 100 is full, default 7
 sudo ./install.sh --uninstall              # undo everything
 sudo ./install.sh --uninstall fan          # undo one module
 ```
@@ -175,7 +175,7 @@ BIOS 2.16 unless noted.
   device, including failed builds, a controller that does not come back and repeated runs. `tests/test_services.py` checks the
   two background services.
 - **Not confirmed yet:** why the device once did not wake up in a game, whether the extra Xbox controller stays away after a real sleep (a dry run of the rule on the device
-  says so), how the default vibration strength feels, the charge limit on the real battery, battery drain during sleep with BIOS 2.15, the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
+  says so), how the vibration feels in a game at the new default, the charge limit on the real battery, battery drain during sleep with BIOS 2.15, the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
   how the fan behaves during a long sleep, and the fan curve in a long game.
 
 Known gaps on this device: the motion sensor stays silent, and the vibration motor is only reachable as an Xbox-style

@@ -33,7 +33,7 @@ vibration_undo() {
 vibration_install() {
   local n=${STRENGTH:-} d=$T/etc/ayaneo-haptics a pid
   [ -n "$n" ] || n=$(awk 'NF == 5 { print $2 }' "$d/level" 2>/dev/null)   # keep what was chosen before
-  valid_strength "$n" || n=5
+  valid_strength "$n" || n=7
   command -v gcc >/dev/null || pac_add gcc
   mkdir -p "$d"; chmod 755 "$d"
   gcc -O2 -Wall -fPIC -shared -nostdlib -fno-builtin -o "$d/haptics.so.new" "$HERE/src/haptics.c" || die "compiling failed, nothing changed"

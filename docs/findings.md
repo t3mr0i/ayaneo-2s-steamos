@@ -123,7 +123,8 @@ Test on the device, graded from 0 (bad) to 6 (great):
 
 So channel B should lead, A should stay low, and ticks should last 20 ms. `src/haptics.c` does that inside the InputPlumber
 service. In a direct comparison with plain rumble at 19 % the finest of its first three levels won. That was strength 40 on
-today's scale. In real games it was still louder than the speakers, so the default is now 5. Both channels are felt in the
+today's scale. In real games it was still louder than the speakers. Of 3, 7, 8 and 11, compared by hand,
+7 won and is now the default. Both channels are felt in the
 whole device, not left and right.
 
 Dead ends:
@@ -201,7 +202,7 @@ With BIOS 2.15, since 28 December:
   not set up for it. That warning is gone.
 - Three seconds after waking, the power button was reported again and the device slept for another 1.5 seconds. Whether that was a
   second press by hand is open.
-- The battery drain has not been measured yet.
+- A sleep of 307.7 s from the desktop, on battery, spent 306.7 s in the deepest state. The battery drain has not been measured yet.
 
 About the two versions:
 

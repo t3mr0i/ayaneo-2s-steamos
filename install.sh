@@ -9,7 +9,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 MODULES="tdp leds slider controller vibration fan charge"
 MODE=install PICK='' STRENGTH=''
 
-usage() { sed -n '2,6s/^# \{0,1\}//p' "$0"; echo "Modules: $MODULES"; echo "Option:  --vibration-strength 0-100   0 is off, default 5 (asks if you run it in a terminal)"; }
+usage() { sed -n '2,6s/^# \{0,1\}//p' "$0"; echo "Modules: $MODULES"; echo "Option:  --vibration-strength 0-100   0 is off, default 7 (asks if you run it in a terminal)"; }
 while [ $# -gt 0 ]; do
   case $1 in
     --check) MODE=check ;;

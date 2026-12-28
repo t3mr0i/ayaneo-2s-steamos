@@ -42,7 +42,7 @@ ok "never wrote to the read-only partition" test ! -e "$S/violations"
 ok "lights go dark" grep -q '\[off\]' "$R/sys/class/leds/ayaneo:rgb:joystick_rings/suspend_mode"
 ok "own dkms.conf, not the downloaded one" grep -q '^PACKAGE_VERSION="0.3.5.eb849d5"' "$R/usr/src/ayaneo-platform-0.3.5.eb849d5/dkms.conf"
 ok "controller moved to InputPlumber" eq "$(hhd controllers.handheld.controller_mode.mode)" disabled
-ok "vibration strength 5" eq "$(cat "$R/etc/ayaneo-haptics/level")" "3 5 30 0 100"
+ok "vibration strength 7" eq "$(cat "$R/etc/ayaneo-haptics/level")" "4 7 34 0 100"
 ok "built-in pad stays hidden after sleep" grep -qs 'TEST=="/sys/fs/cgroup/system.slice/inputplumber.service".*MODE:="0000"' "$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"
 ok "fan curve on" eq "$(hhd tdp.qam.fan.mode)" manual_edge
 ok "update keep list is complete" eq "$(grep -c ^/etc "$R/etc/atomic-update.conf.d/ayaneo-2s.conf")" 14
