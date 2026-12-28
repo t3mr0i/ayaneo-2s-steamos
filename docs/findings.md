@@ -2,7 +2,7 @@
 
 Everything learned on one AYANEO 2S between 23 and 28 December 2026: what was wrong, what fixed it, and what did not.
 
-Device: AYANEO 2S, Ryzen 7 7840U, Radeon 780M, BIOS 2.16_S20 (March 2024), SteamOS 3.9.10, kernel
+Device: AYANEO 2S, Ryzen 7 7840U, Radeon 780M, BIOS 2.16_S20 until 28 December and 2.15_S20 since, SteamOS 3.9.10, kernel
 7.2.15-valve-stable3.9-3-1-neptune-72, HHD 4.1.12, SteamOS Manager 26.4.1, InputPlumber 0.78.0. A community setup script
 for SteamOS 3.8 had been run on it before.
 
@@ -31,11 +31,52 @@ battery supplied about 18 W.
 profile "power" back to itself, which loads that profile's default. Setting the value a second time holds. The bridge in this
 project does that for you.
 
+**Range.** 25 values between 4 and 30 W, up and down, set with `steamosctl` as Steam does: each one arrived in HHD and was
+reported back correctly. Four of them hit the bug above, showed 8 W for under two seconds and were then corrected.
+
+**Graphics under load.** One short run each of vkmark's blur scene at 1920 x 1200, on the charger:
+
+| Setting | GPU clock | Frames per second |
+|---|---|---|
+| 7 W | 800 MHz | 1082 |
+| 15 W | 2064 MHz | 2653 |
+| 15 W, clock fixed at 1600 MHz in Steam | 1600 MHz | 1668 |
+
+So 7 W leaves the GPU at its lowest clock. A fixed clock costs speed at 15 W.
+
+**Fixed GPU clock.** Steam sets it without HHD. When a change of the watts also switched HHD's power profile, HHD put the clock back
+to automatic. From its code it does the same after sleep. The bridge now listens for Steam's setting and gives it to HHD too, so HHD
+restores the right clock. Checked with 1200 MHz at 15, 11 and 25 W.
+
+**PowerTools.** The Decky plugin 2.0.3 has a profile for this chip, but its search pattern expects two spaces in the name where the
+2S reports one. It falls back to "Unknown" without a watt setting. That is just as well: the profile allows 53 W, and it would
+write to the chip next to HHD.
+
 ## TDP slider in Steam
 
 SteamOS Manager had no `TdpLimit1` interface for the 2S. Version 26.4.1 can take one from another service through a file in
 `/etc/steamos-manager/remotes.d`. A small user service provides it and passes the value to HHD. If you switch the TDP limit
-off in Steam, Steam sends the maximum, 30 W.
+off in Steam, Steam sends the maximum, 30 W. HHD saves each change to its settings file, so the service watches that file and
+reports changes made in HHD's own menu to SteamOS Manager as well.
+
+## Charge limit
+
+Not installed on a real 2S yet. Built on the device, tested with a simulated battery.
+
+The embedded controller can pause charging (register 0x1e, 0x55 pauses, 0xaa charges). The driver `ayaneo_ec` has code for it,
+but up to Linux 7.3 it treats the 2S as an AYANEO 2 and leaves it off. Commit
+[9f7e4762f820](https://github.com/torvalds/linux/commit/9f7e4762f8200691e50c3fb5f74d06e834bf11e0) adds the 2S from 7.4 on. It goes back to a report
+by [another owner](https://github.com/ublue-os/bazzite/issues/5506), who measured 0 W into the battery while paused.
+
+SteamOS 3.9.10 ships the driver from Linux 7.2.15 unchanged: a build of that source on the device gave the same program code and
+the same source version (`0C700E8E7EC1F5A7FB529FA`) as Valve's file. So `charge` builds that source plus the correction. The new
+file goes to `updates/`, which the kernel searches first, and becomes active at the next restart. The running driver is not
+swapped, because it also controls the fan.
+
+SteamOS Manager 26.4.1 takes the setting from another service (`BatteryChargeLimit1`), like the TDP slider. Steam's slider starts
+at 50 %. The controller has no percentage, only the switch, so the service does the counting. [According to the
+driver's author](https://github.com/torvalds/linux/commits/master/drivers/platform/x86/ayaneo-ec.c) the switch survives sleep and is
+reset by a restart. The controller takes about 20 seconds to react.
 
 ## Controller
 
@@ -116,18 +157,28 @@ restarting.
 
 ## Sleep
 
+With BIOS 2.16, until 28 December:
+
 - `s2idle` is the only sleep state. The firmware does not declare low-power idle and has no AMD power management device, so
   the kernel driver `amd_pmc` has nothing to work with.
 - Sleep from the desktop worked anyway, for a whole night on the charger.
-- After all modules except `fan` were in place, one sleep of 11 min 42 s from the desktop went through cleanly. After waking,
+- With `tdp`, `leds`, `slider`, `controller` and `vibration` in place, one sleep of 11 min 42 s from the desktop went through cleanly. After waking,
   the controller, the power limit, the vibration setting and the light setting were all still there.
 - Earlier, on 23 December, three sleeps ended by themselves after one to two seconds. The cause was not found. It has not
   happened since.
 - Hibernation started by HHD worked once in the morning of the same day (three hours), then failed twice.
 - Away from the charger, a battery at 44 % (21.6 Wh) was empty when the device was next switched on five days later.
+
+With BIOS 2.15, since 28 December:
+
+- The kernel now reports "Low-power S0 idle used by default for system suspend", and `amd_pmc` is active. Boot order, graphics
+  memory and all modules were unchanged after flashing. Sleep itself and the battery drain have not been measured yet.
+
+About the two versions:
+
 - AYANEO's BIOS download 20241112 "adds system sleep". The file inside is 2.15_S20 from 20 March 2024 with the build label
-  `6400_MS`. The device has 2.16_S20 from 22 March 2024 with the label `6400_OnlyS4`. Both share the same ROM ID and AGESA
-  version, and 287 of 322 firmware modules are identical. Not tried here. There is also an embedded controller update from 20240526.
+  `6400_MS`. 2.16_S20 is from 22 March 2024 and has the label `6400_OnlyS4`. Both share the same ROM ID and AGESA
+  version, and 287 of 322 firmware modules are identical. There is also an embedded controller update from 20240526.
 - What differs between the two, read from the files: the AMD setting "S3/Modern Standby Support" defaults to `S3 Enable` in
   2.16 and to `Modern Standby Enable` in 2.15, the ACPI table of 2.16 has no `_S3_` entry, the setup data differs slightly,
   and version, dates and signature differ. So 2.16 selects a sleep state that its own ACPI table does not offer, which leaves

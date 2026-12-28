@@ -31,6 +31,7 @@ preflight() {
   [ -n "$U" ] && [ -n "$H" ] && [ -d "$H" ] || die "No normal user account found."
   find_hhd
 }
+dbus_reload() { systemctl reload dbus-broker.service 2>/dev/null || systemctl reload dbus.service || die "D-Bus did not load the new rule"; }
 no_game() { ! pgrep -f 'reaper SteamLaunch' >/dev/null || die "A game is running. Please close it and start again."; }
 
 # --- Handheld Daemon (HHD) -------------------------------------------------------------------------------------------
@@ -97,7 +98,9 @@ keep_list() {
   local f l=''
   for f in /etc/udev/rules.d/90-ayaneo-led-standby.rules /etc/dbus-1/system.d/ayaneo-tdp.conf /etc/steamos-manager/remotes.d/ayaneo-tdp.toml \
     /etc/ayaneo-haptics/haptics.so /etc/ayaneo-haptics/level /etc/systemd/system/inputplumber.service.d/ayaneo-haptics.conf \
-    /etc/systemd/system/ayaneo-fan-sleep.service /etc/ayaneo-fan/sleep.sh; do
+    /etc/systemd/system/ayaneo-fan-sleep.service /etc/ayaneo-fan/sleep.sh \
+    /etc/ayaneo-charge/charge-limit.py /etc/ayaneo-charge/limit /etc/systemd/system/ayaneo-charge-limit.service \
+    /etc/dbus-1/system.d/ayaneo-charge.conf /etc/steamos-manager/remotes.d/ayaneo-charge.toml; do
     [ -e "$T$f" ] && l="$l$f"$'\n'
   done
   if [ -n "$l" ]; then printf '# Files from ayaneo-2s-steamos that a SteamOS update should keep\n%s' "$l" | put /etc/atomic-update.conf.d/ayaneo-2s.conf

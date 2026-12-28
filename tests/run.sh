@@ -4,7 +4,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd) K=$(uname -r) N=0 BAD=0
 W=$(mktemp -d "${TMPDIR:-/tmp}/aya-test.XXXXXX"); trap 'rm -rf "${W:?}/aya"; rmdir "$W"' EXIT
 BIN=$W/aya/bin; mkdir -p "$BIN"
-for c in steamos-readonly pgrep df depmod sleep python3 sha256sum curl gcc chown pacman dkms modprobe udevadm systemctl busctl hhdctl; do ln -s "$HERE/mock" "$BIN/$c"; done
+for c in steamos-readonly pgrep df depmod sleep python3 sha256sum curl gcc chown pacman dkms modinfo patch make install modprobe udevadm systemctl busctl hhdctl; do ln -s "$HERE/mock" "$BIN/$c"; done
 export AYA_TEST_STEP=0
 
 fresh() { # a 2S after a typical HHD setup: InputPlumber masked, no headers, write protection on
@@ -12,12 +12,13 @@ fresh() { # a 2S after a typical HHD setup: InputPlumber masked, no headers, wri
   mkdir -p "$S" "$R/home" "$R/etc" "$R/usr/bin" "$R/usr/src" "$R/usr/share/inputplumber/devices" "$R/sys/class/dmi/id" "$R/sys/class/hwmon/hwmon5" "$R/sys/class/hidraw/hidraw7/device" "$R/usr/lib/modules/$K" "$R/run"
   echo "AYANEO 2S" >"$R/sys/class/dmi/id/product_name"; echo 'ID=steamos' >"$R/etc/os-release"; printf '[options]\nCheckSpace\n' >"$R/etc/pacman.conf"
   echo linux-neptune-72 >"$R/usr/lib/modules/$K/pkgbase"
+  mkdir -p "$R/usr/lib/modules/$K/kernel/drivers/platform/x86" "$R/sys/class/power_supply/BAT0"; : >"$R/usr/lib/modules/$K/kernel/drivers/platform/x86/ayaneo-ec.ko.zst"
   printf 'product_name: AYANEO 2S\nphys_path: usb-0000:c4:00.3-4/input0\n' >"$R/usr/share/inputplumber/devices/50-ayaneo_2s.yaml"
   printf '#!/bin/bash\necho inputplumber 0.78.0\n' >"$R/usr/bin/inputplumber"; chmod +x "$R/usr/bin/inputplumber"
   ln -s "$HERE/mock" "$R/usr/bin/hhdctl"; : >"$R/usr/bin/hhd.steamos"
   printf 'HID_ID=0003:000028DE:00001205\nHID_NAME=Steam Controller (HHD)\n' >"$R/sys/class/hidraw/hidraw7/device/uevent"
   echo ayaneo_ec >"$R/sys/class/hwmon/hwmon5/name"; echo 1 >"$R/sys/class/hwmon/hwmon5/pwm1_enable"; echo 77 >"$R/sys/class/hwmon/hwmon5/pwm1"
-  echo enabled >"$S/ro"; echo 333 >"$S/free"; echo 7.2-1 >"$S/repo-version"; echo good >"$S/download"
+  echo enabled >"$S/ro"; echo 333 >"$S/free"; echo 7.2-1 >"$S/repo-version"; echo good >"$S/download"; echo 0C700E8E7EC1F5A7FB529FA >"$S/ec-version"
   printf 'linux-neptune-72\ndkms\n' >"$S/pkgs"; echo "hhd@$(id -un).service" >"$S/active"
   printf 'inputplumber.service\ninputplumber.socket\n' >"$S/masked"; : >"$S/dkms"; : >"$S/enabled"
   printf '%s\n' controllers.handheld.controller_mode.mode=hori_steam shortcuts.controller.xbox_b=hhd_expanded shortcuts.controller.xbox_y=tdp_cycle \
@@ -34,7 +35,7 @@ ours() { find "$R/etc" "$R/home/.local/share" "$R/home/.config" -type f ! -name 
 fresh "wrong model"; echo "ROG Ally" >"$R/sys/class/dmi/id/product_name"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched
 fresh "wrong system"; echo 'ID=arch' >"$R/etc/os-release"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched
 fresh "game running"; : >"$S/game"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched
-fresh "check"; run --check; ok "succeeds" eq $RC 0; ok "changes nothing" untouched; ok "lists all modules" eq "$(grep -c 'not installed' "$S/out")" 6
+fresh "check"; run --check; ok "succeeds" eq $RC 0; ok "changes nothing" untouched; ok "lists all modules" eq "$(grep -c 'not installed' "$S/out")" 7
 
 fresh "full install"; run; ok "succeeds" eq $RC 0; ok "write protection is on again" eq "$(cat "$S/ro")" enabled
 ok "never wrote to the read-only partition" test ! -e "$S/violations"
@@ -43,12 +44,19 @@ ok "own dkms.conf, not the downloaded one" grep -q '^PACKAGE_VERSION="0.3.5.eb84
 ok "controller moved to InputPlumber" eq "$(hhd controllers.handheld.controller_mode.mode)" disabled
 ok "vibration level 1" eq "$(cat "$R/etc/ayaneo-haptics/level")" "25 40 100 0 100"
 ok "fan curve on" eq "$(hhd tdp.qam.fan.mode)" manual_edge
-ok "update keep list is complete" eq "$(grep -c ^/etc "$R/etc/atomic-update.conf.d/ayaneo-2s.conf")" 8
+ok "update keep list is complete" eq "$(grep -c ^/etc "$R/etc/atomic-update.conf.d/ayaneo-2s.conf")" 13
+EC=$R/usr/lib/modules/$K/updates/ayaneo-2s/ayaneo-ec.ko
+ok "corrected battery driver built" grep -qs AYANEO2S "$EC"; ok "SteamOS' own driver file stays" test -e "$R/usr/lib/modules/$K/kernel/drivers/platform/x86/ayaneo-ec.ko.zst"
+ok "build folder is gone" test ! -e "$R/run/ayaneo-ec-build"; ok "asks for a restart" says "starts with the next restart"
+echo 80 >"$R/etc/ayaneo-charge/limit"
 cp "$R/home/.local/state/ayaneo-2s/controller-before" "$S/before"; F1=$(ours)
 LAST="second run"; run --vibration-level 2; ok "succeeds" eq $RC 0; ok "same files" eq "$(ours)" "$F1"; ok "level changed" eq "$(cat "$R/etc/ayaneo-haptics/level")" "35 55 100 0 100"
 ok "remembered state is untouched" cmp -s "$S/before" "$R/home/.local/state/ayaneo-2s/controller-before"
 LAST="third run"; run vibration; ok "keeps the chosen level" eq "$(cat "$R/etc/ayaneo-haptics/level")" "35 55 100 0 100"
-LAST="uninstall"; run --uninstall; ok "succeeds" eq $RC 0; ok "no file left" eq "$(ours)" 0; ok "write protection is on again" eq "$(cat "$S/ro")" enabled
+LAST="check after a SteamOS update"; mv "$EC" "$S/ec"; run --check; ok "says that the driver is missing" says "charge *driver missing"
+mv "$S/ec" "$EC"; ok "chosen charge limit is kept" eq "$(cat "$R/etc/ayaneo-charge/limit")" 80
+echo tdp.amd_energy.gpu_freq.mode=manual >>"$S/hhd"
+LAST="uninstall"; run --uninstall; ok "GPU clock is free again" eq "$(hhd tdp.amd_energy.gpu_freq.mode)" auto; ok "battery driver removed" test ! -e "$EC"; ok "succeeds" eq $RC 0; ok "no file left" eq "$(ours)" 0; ok "write protection is on again" eq "$(cat "$S/ro")" enabled
 ok "controller back at HHD" eq "$(hhd controllers.handheld.controller_mode.mode)" hori_steam; ok "button setting restored" eq "$(hhd hhd.settings.powerbuttond)" true
 ok "InputPlumber masked as before" grep -qx inputplumber.service "$S/masked"; ok "fan back at the firmware" eq "$(hhd tdp.qam.fan.mode)" disabled
 ok "packages as before" eq "$(sort "$S/pkgs" | xargs)" "dkms linux-neptune-72"; ok "no kernel module left" test ! -s "$S/dkms"
@@ -60,6 +68,10 @@ fresh "headers do not match"; echo 7.3-1 >"$S/repo-version"; run tdp; ok "refuse
 fresh "disk full"; echo 100 >"$S/free"; run tdp; ok "refuses" eq $RC 1; ok "installs nothing" untouched
 fresh "driver build fails"; echo ayaneo-platform >"$S/dkms-fail"; run; ok "reports it" eq $RC 1; ok "names the module" says "leds *FAILED"; ok "write protection is on again" eq "$(cat "$S/ro")" enabled; ok "other modules still installed" says "vibration *ok"
 fresh "manipulated driver download"; echo evil >"$S/download"; run leds; ok "refuses" eq $RC 1; ok "nothing in /usr/src" test ! -e "$R/usr/src/ayaneo-platform-0.3.5.eb849d5"
+fresh "manipulated battery driver download"; echo evil >"$S/download"; run charge; ok "refuses" eq $RC 1; ok "installs no driver" test ! -e "$R/usr/lib/modules/$K/updates"; ok "no service" untouched
+fresh "SteamOS ships another battery driver"; echo ABC >"$S/ec-version"; run charge; ok "refuses" eq $RC 1; ok "changes nothing" untouched; ok "says why" says "ships another version"
+fresh "battery driver build fails"; : >"$S/make-fails"; run charge; ok "reports it" eq $RC 1; ok "installs no driver" test ! -e "$R/usr/lib/modules/$K/updates"; ok "write protection is on again" eq "$(cat "$S/ro")" enabled
+fresh "kernel already knows the 2S"; : >"$R/sys/class/power_supply/BAT0/charge_behaviour"; echo ABC >"$S/ec-version"; run charge; ok "succeeds" eq $RC 0; ok "builds nothing" test ! -e "$R/usr/lib/modules/$K/updates"; ok "Steam has the setting" says "offers the charge limit"
 fresh "HHD keeps the controller"; : >"$S/hhd-stuck"; run controller; ok "reports it" eq $RC 1; ok "old mode restored" eq "$(hhd controllers.handheld.controller_mode.mode)" hori_steam; ok "InputPlumber stays masked" grep -qx inputplumber.service "$S/masked"
 fresh "InputPlumber finds no controller"; : >"$S/no-pad"; run controller; ok "reports it" eq $RC 1; ok "old mode restored" eq "$(hhd controllers.handheld.controller_mode.mode)" hori_steam
 fresh "controller lost after the vibration change"; run controller; : >"$S/no-return"; run vibration; ok "reports it" eq $RC 1; ok "removed again" test ! -e "$R/etc/ayaneo-haptics"

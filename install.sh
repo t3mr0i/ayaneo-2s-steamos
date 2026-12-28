@@ -6,7 +6,7 @@
 #   sudo ./install.sh --uninstall [module ...] undo, newest layer first
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-MODULES="tdp leds slider controller vibration fan"
+MODULES="tdp leds slider controller vibration fan charge"
 MODE=install PICK='' LEVEL=''
 
 usage() { sed -n '2,6s/^# \{0,1\}//p' "$0"; echo "Modules: $MODULES"; echo "Option:  --vibration-level 1|2|3   fine, medium, strong (default 1, asks if you run it in a terminal)"; }
@@ -43,7 +43,7 @@ RO_BEFORE=$(steamos-readonly status 2>/dev/null)
 trap 'protect_root; [ -n "$T" ] || chown -R "$U:" "$ST"' EXIT
 
 ORDER=$MODULES
-[ "$MODE" = remove ] && ORDER="fan vibration controller slider leds tdp"
+[ "$MODE" = remove ] && ORDER="charge fan vibration controller slider leds tdp"
 SUMMARY='' BAD=0
 for m in $ORDER; do
   case " $PICK " in *" $m "*) ;; *) continue ;; esac

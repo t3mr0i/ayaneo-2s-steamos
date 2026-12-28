@@ -1,12 +1,12 @@
 # AYANEO 2S on SteamOS
 
 One script that makes an AYANEO 2S behave more like a Steam Deck under SteamOS 3.9. It repairs the power limit, adds the
-TDP slider to Steam's own menu, hands the buttons back to Steam, softens the vibration, turns the joystick lights off
-during sleep and runs the fan more quietly.
+TDP slider and a battery charge limit to Steam's own menus, hands the buttons back to Steam, softens the vibration, turns the
+joystick lights off during sleep and runs the fan more quietly.
 
 **Status:** worked out on one device in December 2026. This installer has run there once, on a system
-that already had the packages and drivers. A first installation from scratch has only been simulated. Read
-[what was tested](#what-was-tested) before you use it.
+that already had the packages and drivers. A first installation from scratch has only been simulated, and the newest module,
+`charge`, has not controlled the real battery yet. Read [what was tested](#what-was-tested) before you use it.
 
 | Module | Before | After |
 |---|---|---|
@@ -16,6 +16,7 @@ that already had the packages and drivers. A first installation from scratch has
 | `vibration` | Every menu tick is a 50 to 150 ms buzz at full strength | 20 ms clicks and softer rumble, in three levels |
 | `leds` | Joystick rings glow while the device sleeps | The driver switches them off for sleep |
 | `fan` | 2540 rpm after a minute of full load at 15 W | 1500 rpm, 2 °C warmer, see [Fan](#fan) |
+| `charge` | The battery always charges to 100 % | Charge limit in Steam's settings, for example 80 %. **New, not run on the real battery yet**, see [Charge limit](#charge-limit) |
 
 ## Install
 
@@ -23,7 +24,7 @@ You need SteamOS 3.9 on an AYANEO 2S, a password for your user (`passwd`) and
 [Handheld Daemon](https://github.com/hhd-dev/hhd) (HHD) 4.1 or newer, already running. HHD's own installer refuses to
 run on SteamOS. On the device used here it most likely came from a
 [community setup for the SuiPlay0X1](https://www.reddit.com/r/ayaneo/comments/1vd9kgu/how_i_turned_my_suiplay0x1_into_an_ayaneo_2s/),
-which this project has not reviewed. `leds` and `vibration` do not need HHD.
+which this project has not reviewed. `leds`, `vibration` and `charge` do not need HHD.
 
 Close your game, switch to desktop mode and open Konsole. Have a keyboard ready: the controller drops out for up to a
 minute, and the script asks you which vibration level feels best.
@@ -36,16 +37,17 @@ sudo ./install.sh
 ```
 
 `--check` changes nothing. It lists the modules and says which ones cannot run and why. After the installation, shut the
-device down completely and switch it on again.
+device down completely and switch it on again. Without module names the script installs all seven, including the new `charge`.
 
 ```bash
+sudo ./install.sh tdp slider controller vibration leds fan   # everything except the charge limit
 sudo ./install.sh vibration fan            # only these modules
 sudo ./install.sh --vibration-level 2 vibration   # 1 fine, 2 medium, 3 strong
 sudo ./install.sh --uninstall              # undo everything
 sudo ./install.sh --uninstall fan          # undo one module
 ```
 
-**After a SteamOS update, run `sudo ./install.sh` again.** Updates replace the system partition, and the two kernel
+**After a SteamOS update, run `sudo ./install.sh` again.** Updates replace the system partition, and the three kernel
 drivers live there. The settings in `/etc` are put on SteamOS's keep list.
 
 ## What the script does to your system
@@ -55,14 +57,49 @@ drivers live there. The settings in `/etc` are put on SteamOS's keep list.
   one step, because it does not know that the system partition is compressed. The script checks for 250 MB itself.
 - The package installation rebuilds the boot image (initramfs), as every driver package on SteamOS does. There is no backup
   copy of the old one.
-- It downloads one driver, [ayaneo-platform](https://github.com/ShadowBlip/ayaneo-platform), at a fixed commit and compares
-  checksums before building it.
+- It downloads the source of two drivers at fixed versions, [ayaneo-platform](https://github.com/ShadowBlip/ayaneo-platform)
+  and Linux' own `ayaneo-ec`, and compares checksums before building them.
 - It switches write protection off only while it installs, then puts it back the way it was.
 - It does not touch the BIOS, the embedded controller's firmware, the bootloader or the kernel command line.
 - `controller` switches off HHD's own controller shortcuts and gives the power button back to SteamOS. The button then starts
-  normal sleep, which drains the battery, and no longer HHD's hibernation, which kept failing on this device.
+  normal sleep and no longer HHD's hibernation, which kept failing on this device. With BIOS 2.16 that sleep drains the battery.
 - If the controller does not come back after a change, that change is undone on the spot.
 - Its log and your previous settings are in `~/.local/state/ayaneo-2s/`.
+
+## Power
+
+Choose any limit from 4 to 30 W. These ways work side by side and stay in step:
+
+- the TDP slider in Steam's performance menu (the ... button)
+- HHD's own menu
+- `steamosctl set-tdp-limit 15`, and every program that uses SteamOS' own interface like this command
+
+The Decky plugin **PowerTools** cannot change the watts here. Version 2.0.3 does not recognise this chip. Leave it that way: its
+profile for the 7840U goes up to 53 W, and it would write to the chip next to HHD.
+
+At 7 W the graphics chip stayed at its lowest clock under load. At 15 W it was two and a half times as fast, in one short benchmark
+run each. If a game stays slow, look for a fixed GPU clock in the same menu and switch it off. If you want a fixed clock, it now
+stays when the watts change. HHD used to reset it.
+
+## Charge limit
+
+**This module is new. It has been built and tested with a simulated battery, but not installed on a real 2S yet.** The driver it
+replaces also controls the fan. The fan code is unchanged.
+
+After the installation and a restart, Steam's settings should offer a battery charging limit from 50 to 100 %.
+
+The 2S can only charge or pause, so a small service checks the battery every 20 seconds, pauses at your limit and
+charges again 3 % below it. So the limit holds only while the device is on:
+
+- Switched off on the charger, the battery always charges to 100 %.
+- Asleep on the charger, it also charges to 100 %, unless charging was already paused when the device fell asleep. The pause should
+  then last through the sleep, according to the driver's author.
+- If the service stops for any reason, normal charging comes back.
+
+SteamOS' kernel driver `ayaneo_ec` cannot pause charging on the 2S yet. The correction is part of Linux 7.4. The script builds
+SteamOS' own version of the driver with only [that change](https://github.com/torvalds/linux/commit/9f7e4762f8200691e50c3fb5f74d06e834bf11e0)
+and leaves the original file in place. If SteamOS ships a different driver one day, the module stops and says so. If that driver
+already knows the 2S, nothing is built.
 
 ## Fan
 
@@ -93,32 +130,44 @@ To compare on your device: `python3 -I tools/fan-measure.py firmware`, then `pyt
 
 ## Sleep: the biggest open problem
 
-The 2S has no deep sleep under Linux. Its firmware does not offer the power state, so the chip stays partly awake. On this
-device a battery at 44 % was empty some time within five days of standby. No driver can fix that.
+It depends on your BIOS, which comes in two variants. `cat /sys/class/dmi/id/bios_version` shows yours.
 
-The BIOS comes in two variants. This device has 2.16 with the internal label `OnlyS4`, which means hibernation only. AYANEO's
-[download 20241112](https://wiki.ayaneo.com.cn/docs/TDFQwwVtgi7N5vkNglFcKi2wngg), described as "adds system sleep", contains
-2.15 with the label `MS` for Modern Standby. The number is lower, but the files differ in little more than the sleep setting
-([details](docs/findings.md)). In
-[this Bazzite thread](https://github.com/ublue-os/bazzite/issues/5580) an owner who has it reports working sleep. It has not
-been tried here yet. Flashing a BIOS can brick the device. Until then, shut the device down when you will not use it for a
-day or more.
+- **2.16**, internal label `OnlyS4`, means hibernation only. The firmware does not offer Linux a low-power sleep, so the chip
+  stays partly awake. This device had it until 28 December 2026, and a battery at 44 % was empty some time within five days
+  of standby. No driver can fix that.
+- **2.15**, label `MS` for Modern Standby, is AYANEO's
+  [download 20241112](https://wiki.ayaneo.com.cn/docs/TDFQwwVtgi7N5vkNglFcKi2wngg), described as "adds system sleep". The number
+  is lower, but the files differ in little more than the sleep setting ([details](docs/findings.md)).
+
+This device now runs 2.15. Linux finds the low-power sleep and AMD's power management device since then, and the modules kept
+working. **Sleep itself has not been tried with 2.15 yet, and neither has the battery drain.** In
+[this Bazzite thread](https://github.com/ublue-os/bazzite/issues/5580) an owner with the same package reports working sleep.
+Flashing a BIOS can brick the device, and this project neither does it for you nor ships the files. With 2.16, shut the device
+down when you will not use it for a day or more.
 
 ## What was tested
 
-Each step was developed and run on one AYANEO 2S with SteamOS 3.9.10, kernel 7.2.15, HHD 4.1.12 and InputPlumber 0.78.0.
+Each step was developed and run on one AYANEO 2S with SteamOS 3.9.10, kernel 7.2.15, HHD 4.1.12 and InputPlumber 0.78.0, on
+BIOS 2.16 unless noted.
 
 - **On the device:** `tdp`, `slider`, `controller`, `vibration` and `leds` as separate scripts, one after another. Power
   limit, slider and vibration were confirmed by measurement or by hand. After a full shutdown the power limit and the light
   setting were still there. After one sleep of twelve minutes the controller, the power limit and the vibration setting were
   too. The fan curve was measured with the measuring tool.
-- **This installer on the device:** one run over the separate scripts. All six modules reported ok, the controller came
-  back, write protection was on again, and the idle fan went from 1850 to 1510 rpm. After a full shutdown the fan curve, the
+- **This installer on the device:** one run over the separate scripts, before `charge` existed. The other six modules reported
+  ok, the controller came back, write protection was on again, and the idle fan went from 1850 to 1510 rpm. After a full shutdown the fan curve, the
   vibration setting, the controller and the power limit came back by themselves. In a sleep of nine seconds the fan service
   ran before and after as intended.
+- **On BIOS 2.15:** after flashing, the same six modules were still active. 25 power limits between 4 and 30 W, up and down, set
+  with `steamosctl`, all arrived in HHD. Two limits set in HHD arrived in SteamOS. A fixed GPU clock survived three changes of the
+  watts. All of this from the desktop, not in a game.
+- **`charge` so far:** the corrected driver builds on the device, and the service switched a simulated battery correctly there.
+  It has not been installed yet. The owner of another 2S with BIOS 2.15
+  [showed that pausing works](https://github.com/ublue-os/bazzite/issues/5506).
 - **In simulation only:** a first installation from scratch and `--uninstall`. `tests/run.sh` runs both against a fake
-  device, including failed builds, a controller that does not come back and repeated runs.
-- **Not confirmed yet:** the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
+  device, including failed builds, a controller that does not come back and repeated runs. `tests/test_services.py` checks the
+  two background services.
+- **Not confirmed yet:** the charge limit on the real battery, sleep with BIOS 2.15, the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
   how the fan behaves during a long sleep, and the fan curve in a long game.
 
 Known gaps on this device: the motion sensor stays silent, and the vibration motor is only reachable as an Xbox-style
@@ -142,10 +191,11 @@ rumble motor, so real HD haptics are out of reach for now.
 [Handheld Daemon](https://github.com/hhd-dev/hhd) controls power and fan.
 [InputPlumber](https://github.com/ShadowBlip/InputPlumber) runs the controller.
 [ayaneo-platform](https://github.com/ShadowBlip/ayaneo-platform) (GPL-2.0, downloaded, not included) drives the lights.
+The charge correction is by Antheas Kapenekakis, reported by Tiago Silva (GPL-2.0-or-later, `src/ayaneo-ec-2s.patch`).
 The TDP bridge follows the idea of [hhd-steamos-bridge](https://github.com/OuinOuin74/hhd-steamos-bridge) (MIT).
 Similar projects for sister devices:
 [AIR 1S](https://github.com/jc-tanedo/ayaneo-air1s-steamos-fixes),
 [SLIDE on CachyOS](https://github.com/dimitriuz/ayaneo-slide-fixes),
 [SLIDE and Antec Core HS](https://github.com/jshsakura/ayaneo-slide-linux-fixes).
 
-Not affiliated with AYANEO or Valve. MIT licence, no warranty.
+Not affiliated with AYANEO or Valve. MIT licence except for that patch, no warranty.

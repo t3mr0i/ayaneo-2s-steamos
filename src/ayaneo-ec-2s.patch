@@ -1,0 +1,20 @@
+Linux commit 9f7e4762f8200691e50c3fb5f74d06e834bf11e0, "platform/x86: ayaneo-ec: Add AYANEO 2S charge control"
+by Antheas Kapenekakis, reported by Tiago Silva. GPL-2.0-or-later, like the driver.
+https://github.com/torvalds/linux/commit/9f7e4762f8200691e50c3fb5f74d06e834bf11e0
+
+--- a/drivers/platform/x86/ayaneo-ec.c
++++ b/drivers/platform/x86/ayaneo-ec.c
+@@ -78,6 +78,13 @@
+ };
+ 
+ static const struct dmi_system_id dmi_table[] = {
++	{
++		.matches = {
++			DMI_MATCH(DMI_BOARD_VENDOR, "AYANEO"),
++			DMI_EXACT_MATCH(DMI_BOARD_NAME, "AYANEO 2S"),
++		},
++		.driver_data = (void *)&quirk_charge_limit,
++	},
+ 	{
+ 		.matches = {
+ 			DMI_MATCH(DMI_BOARD_VENDOR, "AYANEO"),

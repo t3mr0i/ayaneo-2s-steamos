@@ -26,7 +26,7 @@ X
 bus_name = "com.steampowered.HhdBridge.Tdp"
 object_path = "/com/steampowered/HhdBridge"
 X
-  systemctl reload dbus-broker.service 2>/dev/null || systemctl reload dbus.service || die "D-Bus did not load the new rule"
+  dbus_reload
   as_user mkdir -p "$H/.local/share/ayaneo-tdp" "$H/.config/systemd/user"
   as_user tee "$H/.local/share/ayaneo-tdp/bridge.py" <"$HERE/src/tdp-bridge.py" >/dev/null
   as_user tee "$H/.config/systemd/user/ayaneo-tdp-bridge.service" <"$HERE/src/ayaneo-tdp-bridge.service" >/dev/null
@@ -38,6 +38,7 @@ X
 }
 slider_remove() {
   as_user systemctl --user disable --now ayaneo-tdp-bridge.service 2>/dev/null
+  [ -z "$HHDCTL" ] || hset tdp.amd_energy.gpu_freq.mode=auto   # the bridge may have left Steam's fixed clock there
   rm -f "$H/.local/share/ayaneo-tdp/bridge.py" "$H/.config/systemd/user/ayaneo-tdp-bridge.service"
   rm -f "$T/etc/dbus-1/system.d/ayaneo-tdp.conf" "$T/etc/steamos-manager/remotes.d/ayaneo-tdp.toml"
   as_user systemctl --user daemon-reload; as_user systemctl --user restart steamos-manager.service; return 0

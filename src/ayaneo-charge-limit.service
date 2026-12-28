@@ -1,0 +1,22 @@
+[Unit]
+Description=Battery charge limit for the AYANEO 2S
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I /etc/ayaneo-charge/charge-limit.py
+ExecStopPost=/usr/bin/python3 -I /etc/ayaneo-charge/charge-limit.py --release
+Restart=on-failure
+RestartSec=5
+# Root, but able to do little more than write its own setting and the charging switch
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/ayaneo-charge
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

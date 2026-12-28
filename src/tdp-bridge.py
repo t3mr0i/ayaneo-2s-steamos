@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Passes Steam's TDP slider on to Handheld Daemon (HHD).
+"""Passes Steam's TDP slider and fixed GPU clock on to Handheld Daemon (HHD).
 
 Steam -> steamos-manager (Valve, unchanged) -> this service -> hhd.steamos -> HHD
 
@@ -10,16 +10,20 @@ import asyncio
 import os
 import sys
 
-from dbus_next import BusType, DBusError
+from dbus_next import BusType, DBusError, Message, MessageType
 from dbus_next.aio import MessageBus
 from dbus_next.constants import NameFlag, PropertyAccess, RequestNameReply
 from dbus_next.service import ServiceInterface, dbus_property
 
 NAME = "com.steampowered.HhdBridge.Tdp"
 PATH = "/com/steampowered/HhdBridge"
+MANAGER = "com.steampowered.SteamOSManager1"
+MANAGER_PATH = "/com/steampowered/SteamOSManager1"
+GPU = "com.steampowered.SteamOSManager1.GpuPerformanceLevel1"
 ERR = "org.freedesktop.DBus.Error.Failed"
 LOCAL = os.path.expanduser("~/.local/share/hhd/venv/bin")
 BIN = "/usr/bin" if os.path.exists("/usr/bin/hhdctl") else LOCAL
+STATE = "/etc/hhd/state.yml", os.path.expanduser("~/.config/hhd/state.yml")  # HHD saves every change here
 
 
 async def run(*cmd):
@@ -94,6 +98,24 @@ class TdpLimit1(ServiceInterface):
             async with self.lock:
                 await run(f"{BIN}/hhd.steamos", "steamos-tdp", str(watt))
 
+    def busy(self):
+        return self.lock.locked() or bool(self.check and not self.check.done())
+
+    async def follow(self):
+        """The limit can also be changed in HHD's own menu. Report that value to SteamOS as well."""
+        seen = None
+        while True:
+            await asyncio.sleep(2)
+            stamp = [os.stat(f).st_mtime_ns for f in STATE if os.path.exists(f)]
+            if stamp == seen or self.busy():
+                continue
+            seen = stamp
+            watt = await current(self.now)
+            if watt != self.now and not self.busy():
+                print(f"HHD was set to {watt} W", flush=True)
+                self.now = watt
+                self.emit_properties_changed({"TdpLimit": watt})
+
     @dbus_property(access=PropertyAccess.READ)
     def TdpLimitMin(self) -> "u":
         return self.lo
@@ -103,17 +125,62 @@ class TdpLimit1(ServiceInterface):
         return self.hi
 
 
+class GpuClock:
+    """Steam sets a fixed GPU clock without HHD. HHD then resets it whenever the watts switch its power profile, and after
+    sleep. So HHD gets the same setting and puts it back by itself.
+    """
+
+    def __init__(self):
+        self.want, self.news = {}, asyncio.Event()
+
+    def heard(self, msg):
+        if msg.message_type == MessageType.SIGNAL and msg.member == "PropertiesChanged" and msg.body[0] == GPU:
+            self.learn(msg.body[1])
+
+    def learn(self, props):
+        self.want.update({k: v.value for k, v in props.items()})
+        self.news.set()
+
+    def setting(self):
+        """What HHD has to know, or None while Steam's wish is incomplete."""
+        key, level, clock = "tdp.amd_energy.gpu_freq", self.want.get("GpuPerformanceLevel"), self.want.get("ManualGpuClock")
+        if level == "manual":
+            return [f"{key}.mode=manual", f"{key}.manual.frequency={clock}"] if clock else None
+        return [f"{key}.mode=auto"] if level else None
+
+    async def run(self):
+        bus = await MessageBus(bus_type=BusType.SESSION).connect()
+        bus.add_message_handler(self.heard)
+        rule = f"type='signal',interface='org.freedesktop.DBus.Properties',path='{MANAGER_PATH}',arg0='{GPU}'"
+        dbus = "org.freedesktop.DBus"
+        await bus.call(Message(destination=dbus, path="/org/freedesktop/DBus", interface=dbus, member="AddMatch", signature="s", body=[rule]))
+        now = await bus.call(Message(destination=MANAGER, path=MANAGER_PATH, interface=dbus + ".Properties", member="GetAll", signature="s", body=[GPU]))
+        if now.message_type == MessageType.METHOD_RETURN and now.body[0]["GpuPerformanceLevel"].value == "manual":
+            self.learn(now.body[0])
+        while True:
+            await self.news.wait()
+            await asyncio.sleep(0.4)  # Steam sends mode and clock one after the other
+            self.news.clear()
+            if setting := self.setting():
+                code, _ = await run(f"{BIN}/hhdctl", "set", *setting)
+                print(f"GPU clock -> {setting[-1].split('=')[1]}{'' if code == 0 else ', HHD refused'}", flush=True)
+
+
 async def main():
     print("waiting for HHD", flush=True)
     while not (lim := await limits()):
         await asyncio.sleep(3)
     lo, hi, default = lim
     bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
-    bus.export(PATH, TdpLimit1(lo, hi, await current(default)))
+    service = TdpLimit1(lo, hi, await current(default))
+    bus.export(PATH, service)
     if await bus.request_name(NAME, NameFlag.DO_NOT_QUEUE) != RequestNameReply.PRIMARY_OWNER:
         sys.exit("bus name is already taken")
     print(f"ready: {lo} to {hi} W, default {default} W", flush=True)
+    tasks = [asyncio.create_task(service.follow()), asyncio.create_task(GpuClock().run())]
     await bus.wait_for_disconnect()
+    for t in tasks:
+        t.cancel()
 
 
 if __name__ == "__main__":

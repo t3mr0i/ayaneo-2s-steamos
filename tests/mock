@@ -15,8 +15,12 @@ case $C in
   df) printf 'Avail\n%s\n' "$(cat "$S/free")" ;;
   depmod | sleep) ;;
   python3) [ ! -e "$S/no-dbus-next" ] ;;
-  sha256sum) cat >/dev/null; grep -qs good ayaneo-platform.c ;;
-  curl) d=$(mktemp -d "$S/dl.XXXX"); mkdir "$d/x"; cat "$S/download" >"$d/x/ayaneo-platform.c"; echo "evil" >"$d/x/dkms.conf"; echo m >"$d/x/Makefile"; tar cz -C "$d" x ;;
+  sha256sum) cat >/dev/null; grep -qs good ayaneo-platform.c ayaneo-ec.c ;;
+  modinfo) case $2 in srcversion) cat "$S/ec-version" ;; alias) cat "$3" ;; esac ;;
+  patch) cat >/dev/null; [ ! -e "$S/patch-fails" ] && echo 'dmi*:rvn*AYANEO*:rn*AYANEO2S*:' >"$4/ayaneo-ec.c" ;;
+  make) [ -e "$S/make-fails" ] && { echo "error: no"; exit 2; }; cp "${3#M=}/ayaneo-ec.c" "${3#M=}/ayaneo-ec.ko" ;;
+  install) case $1 in -D) writable; mkdir -p "$(dirname "$5")"; cp "$4" "$5" ;; esac ;;
+  curl) [ "$4" = -o ] && { cat "$S/download" >"$5"; exit; }; d=$(mktemp -d "$S/dl.XXXX"); mkdir "$d/x"; cat "$S/download" >"$d/x/ayaneo-platform.c"; echo "evil" >"$d/x/dkms.conf"; echo m >"$d/x/Makefile"; tar cz -C "$d" x ;;
   gcc) while [ $# -gt 0 ]; do [ "$1" = -o ] && echo haptics.so >"$2"; shift; done ;;
   chown) ;;
   pacman)
@@ -56,6 +60,7 @@ case $C in
     esac ;;
   busctl)
     case "$*" in
+      --user*MaxChargeLevel) [ -e "$R/etc/steamos-manager/remotes.d/ayaneo-charge.toml" ] && echo "i -1" ;;
       --user*TdpLimitMax) [ -e "$R/etc/steamos-manager/remotes.d/ayaneo-tdp.toml" ] && echo "u 30" ;;
       *Enabled) if [ -e "$S/no-return" ] && [ -e "$R/etc/ayaneo-haptics/haptics.so" ]; then exit 1; fi; echo "b true" ;;
       *TargetDevices) echo 'as 1 "/org/shadowblip/InputPlumber/devices/target/gamepad0"' ;;
