@@ -97,7 +97,9 @@ device a battery at 44 % was empty some time within five days of standby. No dri
 
 AYANEO's [support page](https://wiki.ayaneo.com.cn/docs/TDFQwwVtgi7N5vkNglFcKi2wngg) lists a newer BIOS, 20241112, described
 as "adds system sleep". In [this Bazzite thread](https://github.com/ublue-os/bazzite/issues/5580) an owner who has it reports
-working sleep. It needs Windows and has not been tried here. Flashing a BIOS can brick the device. Until then, shut the
+working sleep. AYANEO's own instructions use Windows. A
+[USB stick with an EFI shell](https://github.com/dansl/Steamy-Handheld-PC#readme) is the usual way without it. Neither has been
+tried here. Flashing a BIOS can brick the device. Until then, shut the
 device down when you will not use it for a day or more.
 
 ## What was tested
