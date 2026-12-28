@@ -97,6 +97,16 @@ HHD releases its controller only after a delay, up to 45 seconds. The power butt
 (`hhd.settings.powerbuttond=false`), because HHD answered it with hibernation, which failed twice with "Device or resource
 busy" and made waking up take 13 to 20 seconds.
 
+The built-in pad drops off USB in every sleep and returns under a new input number. InputPlumber 0.78.0 hides it by that number,
+so its old rule misses and the new one comes too late: Steam has already listed an extra "Xbox 360 Controller" next to the Deck
+controller, after each of six sleeps in Steam's log. `72-ayaneo-hide-pad.rules` matches the USB port instead and hides the pad
+from the first moment, but only while InputPlumber runs. Without InputPlumber the pad stays visible, so the device is never left
+without a controller. In a dry run on the device (`udevadm test`, with InputPlumber's own rules masked) the pad got mode 0000
+with the rule and was open to Steam without it.
+
+Games may still talk about an Xbox 360 controller. That one comes from Steam itself: Steam Input shows most games a virtual
+"Microsoft X-Box 360 pad".
+
 ## Vibration
 
 AYANEO advertises the HD linear motor of the Nintendo Switch. Under Linux the pad appears as an Xbox 360 controller, which
@@ -112,7 +122,8 @@ Test on the device, graded from 0 (bad) to 6 (great):
 | rising and falling | 5 | 6 |
 
 So channel B should lead, A should stay low, and ticks should last 20 ms. `src/haptics.c` does that inside the InputPlumber
-service. In a direct comparison with plain rumble at 19 % the finest of its three levels won. Both channels are felt in the
+service. In a direct comparison with plain rumble at 19 % the finest of its first three levels won. That was strength 40 on
+today's scale. In real games it was still louder than the speakers, so the default is now 5. Both channels are felt in the
 whole device, not left and right.
 
 Dead ends:
@@ -207,6 +218,23 @@ About the two versions:
   until the next sleep or restart. Watch for this after the BIOS change.
 - The closely related SuiPlay0X1 needed about [26 seconds to fall asleep](https://github.com/ublue-os/bazzite/issues/4976) on
   an older kernel. Wait half a minute before you judge a sleep test.
+
+### Sleep in a game
+
+On 28 December, 21:08, the device went to sleep in a running game (Hi-Fi RUSH, three minutes in) and never came back. It had to be
+switched off with the power button. The log ends with `PM: suspend entry (s2idle)`, as it always does when Linux hangs after that
+point, because later lines reach the disk only after waking up. So it is unknown whether falling asleep or waking up failed.
+
+What was the same in three sleeps of the same game two minutes later, which all worked: 12 W limit, GPU clock fixed at 1600 MHz,
+battery power, all modules of this repository, the corrected battery driver. These settings alone do not explain the hang. What was
+different: 22 minutes of uptime with another game before, and a longer time in the game.
+
+Four seconds before the button was pressed, the log shows a corrected memory error (`MC16_STATUS`, `CECC`). The kernel can
+report such errors minutes late. The device had some before 23 December too, without a known hang. Whether they are related is open.
+
+The sleep code of the two drivers this repository adds has no wait without a time limit: `ayaneo-platform` stops its thread and
+writes the lights, `ayaneo-ec` does nothing in normal sleep. That makes them unlikely, not impossible. No report of the same hang on
+a 2S was found. To see how often it happens: `sudo bash tools/standby-test.sh` while a game runs.
 
 ## Motion sensor
 

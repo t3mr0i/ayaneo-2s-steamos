@@ -12,8 +12,8 @@ that already had the packages and drivers. A first installation from scratch has
 |---|---|---|
 | `tdp` | Handheld Daemon (HHD) shows a power limit, but the chip ignores it | The limit works: at 8 W the chip draws 10 W under full load, at 15 W it draws 17 W |
 | `slider` | No TDP slider in Steam | Slider in the performance menu, 4 to 30 W |
-| `controller` | Steam sees an Xbox controller | Steam sees a Steam Deck controller, with Deck layouts. Extra buttons not confirmed yet |
-| `vibration` | Every menu tick is a 50 to 150 ms buzz at full strength | 20 ms clicks and softer rumble, in three levels |
+| `controller` | Steam sees an Xbox controller | Steam sees a Steam Deck controller, with Deck layouts, also after sleep. Extra buttons not confirmed yet |
+| `vibration` | Every menu tick is a 50 to 150 ms buzz at full strength | 20 ms clicks and softer rumble, strength 0 to 100 |
 | `leds` | Joystick rings glow while the device sleeps | The driver switches them off for sleep |
 | `fan` | 2540 rpm after a minute of full load at 15 W | 1500 rpm, 2 °C warmer, see [Fan](#fan) |
 | `charge` | The battery always charges to 100 % | Charge limit in Steam's settings, for example 80 %. **New, not run on the real battery yet**, see [Charge limit](#charge-limit) |
@@ -27,7 +27,7 @@ run on SteamOS. On the device used here it most likely came from a
 which this project has not reviewed. `leds`, `vibration` and `charge` do not need HHD.
 
 Close your game, switch to desktop mode and open Konsole. Have a keyboard ready: the controller drops out for up to a
-minute, and the script asks you which vibration level feels best.
+minute, and the script asks you how strong the vibration should be.
 
 ```bash
 git clone https://github.com/t3mr0i/ayaneo-2s-steamos.git
@@ -42,7 +42,7 @@ device down completely and switch it on again. Without module names the script i
 ```bash
 sudo ./install.sh tdp slider controller vibration leds fan   # everything except the charge limit
 sudo ./install.sh vibration fan            # only these modules
-sudo ./install.sh --vibration-level 2 vibration   # 1 fine, 2 medium, 3 strong
+sudo ./install.sh --vibration-strength 10 vibration   # 0 is off, 100 is full, default 5
 sudo ./install.sh --uninstall              # undo everything
 sudo ./install.sh --uninstall fan          # undo one module
 ```
@@ -143,7 +143,9 @@ It depends on your BIOS, which comes in two variants. `cat /sys/class/dmi/id/bio
 
 This device now runs 2.15. Linux finds the low-power sleep and AMD's power management device since then, and the modules kept
 working. In a first sleep of two minutes on the charger, the chip spent 99 % of the time in its deepest sleep state and woke up
-normally. **How much battery a night costs has not been measured yet.** In
+normally. **Once the device did not wake up**: put to sleep in the middle of a game, it had to be switched off with the power
+button. Three more sleeps in the same game worked right after that ([details](docs/findings.md#sleep-in-a-game)), so save before you press
+the button. **How much battery a night costs has not been measured yet.** In
 [this Bazzite thread](https://github.com/ublue-os/bazzite/issues/5580) an owner with the same package reports working sleep.
 Flashing a BIOS can brick the device, and this project neither does it for you nor ships the files. With 2.16, shut the device
 down when you will not use it for a day or more.
@@ -166,13 +168,14 @@ BIOS 2.16 unless noted.
   watts. All of this from the desktop, not in a game. One sleep of two minutes worked, with the power button, on the charger.
 - **30 W:** 45 seconds of full load on processor and graphics with the fan curve from this repository. The chip held 32 W and reached
   72 °C, still rising by about 1 °C every five seconds, with the fan at 3000 rpm.
-- **`charge` so far:** the corrected driver is built and installed on the device, but the restart it needs is still to come. The
+- **`charge` so far:** the corrected driver is active on the device since a restart, but has not paused the real battery yet. The
   service switched a simulated battery correctly there. The owner of another 2S with BIOS 2.15
   [showed that pausing works](https://github.com/ublue-os/bazzite/issues/5506).
 - **In simulation only:** a first installation from scratch and `--uninstall`. `tests/run.sh` runs both against a fake
   device, including failed builds, a controller that does not come back and repeated runs. `tests/test_services.py` checks the
   two background services.
-- **Not confirmed yet:** the charge limit on the real battery, battery drain during sleep with BIOS 2.15, the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
+- **Not confirmed yet:** why the device once did not wake up in a game, whether the extra Xbox controller stays away after a real sleep (a dry run of the rule on the device
+  says so), how the default vibration strength feels, the charge limit on the real battery, battery drain during sleep with BIOS 2.15, the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
   how the fan behaves during a long sleep, and the fan curve in a long game.
 
 Known gaps on this device: the motion sensor stays silent, and the vibration motor is only reachable as an Xbox-style
@@ -188,6 +191,7 @@ rumble motor, so real HD haptics are out of reach for now.
 | `sudo bash tools/vibration-test.sh` | Feel both rumble channels and grade them |
 | `python3 -I tools/button-log.py` | See which buttons reach Steam |
 | `bash tools/standby-log.sh` | Battery drain during sleep |
+| `sudo bash tools/standby-test.sh` | Eight short sleeps in a row, for example in a game, to find hangs |
 | `sudo bash experiments/motion-sensor.sh` | Try the other motion sensor driver. Failed here, undoes itself |
 | `bash tests/run.sh` | Run the installer against a simulated device |
 

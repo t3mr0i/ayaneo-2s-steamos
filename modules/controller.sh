@@ -8,7 +8,18 @@ controller_check() {
   need_hhd; [ -x "$T/usr/bin/inputplumber" ] || die "InputPlumber is not installed"
   grep -qs 'product_name: AYANEO 2S' "$T/usr/share/inputplumber/devices/50-ayaneo_2s.yaml" || die "this InputPlumber version does not know the 2S"
 }
-controller_state() { systemctl is-active -q inputplumber.service && [ "$(hget $CO)" = disabled ] && echo installed || echo "not installed"; }
+HIDE=/etc/udev/rules.d/72-ayaneo-hide-pad.rules
+controller_active() { systemctl is-active -q inputplumber.service && [ "$(hget $CO)" = disabled ]; }
+controller_state() { if ! controller_active; then echo "not installed"; elif [ -e "$T$HIDE" ]; then echo installed; else echo outdated; fi; }
+# After every sleep the built-in pad comes back under a new number. InputPlumber hides it again, but Steam is faster and
+# lists an extra "Xbox 360 Controller". This hides the pad from the first moment, as long as InputPlumber runs.
+controller_hide_pad() {
+  put $HIDE <<'R'
+# AYANEO 2S: Steam should only see InputPlumber's controller, not the built-in Xbox pad behind it
+SUBSYSTEM=="input", KERNEL=="event*|js*", ATTRS{phys}=="usb-0000:c4:00.3-4/input0", ATTRS{id/vendor}=="045e", ATTRS{id/product}=="028e", TEST=="/sys/fs/cgroup/system.slice/inputplumber.service", MODE:="0000", GROUP:="root", TAG-="uaccess"
+R
+  udevadm control --reload
+}
 # Virtual Valve controllers: HHD's carry "(HHD)" in their name, InputPlumber's do not.
 pads() {
   local f t
@@ -24,7 +35,7 @@ no_pad() { [ -z "$(pads "$1")" ]; }
 controller_give_up() { controller_remove; die "$1, previous state restored"; }
 controller_install() {
   local k f
-  [ "$(controller_state)" = installed ] && has_pad ip && { info "already active"; return 0; }
+  controller_active && has_pad ip && { controller_hide_pad; info "already active, the built-in Xbox pad stays hidden after sleep"; return 0; }
   if [ ! -e "$ST/controller-before" ]; then
     for k in $CO_KEYS; do echo "$k=$(hget "$k" | tr '[:upper:]' '[:lower:]')"; done >"$ST/controller-before"
     echo "inputplumber=$(systemctl is-enabled inputplumber.service 2>/dev/null)" >>"$ST/controller-before"
@@ -36,6 +47,7 @@ controller_install() {
   systemctl unmask inputplumber.service inputplumber.socket; systemctl daemon-reload
   systemctl enable --now inputplumber.service || controller_give_up "InputPlumber does not start"
   wait_for 25 has_pad ip || controller_give_up "InputPlumber created no controller"
+  controller_hide_pad
   f=$(pads ip | head -1); info "Steam now sees: $(sed -n 's/^HID_NAME=//p' "$f")"
 }
 controller_remove() {
@@ -44,6 +56,8 @@ controller_remove() {
   if [ "$(sed -n 's/^inputplumber=//p' "$ST/controller-before")" = masked ]; then
     systemctl disable --now inputplumber.service; systemctl mask inputplumber.service inputplumber.socket
   fi
+  rm -f "$T/etc/udev/rules.d/72-ayaneo-hide-pad.rules"; udevadm control --reload
+  udevadm trigger --action=change --subsystem-match=input --property-match=ID_VENDOR_ID=045e
   for k in $CO_KEYS; do v=$(sed -n "s/^$k=//p" "$ST/controller-before"); [ -n "$v" ] && hset "$k=$v"; done
   mv "$ST/controller-before" "$ST/controller-before.used"; info "previous controller settings restored"
 }

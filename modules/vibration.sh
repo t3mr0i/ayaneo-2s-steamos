@@ -16,9 +16,14 @@ ip_restart() { systemctl daemon-reload; systemctl restart inputplumber.service; 
 rumble() { busctl call $IP_BUS $IP_OBJ $IP_FF Rumble d "$1" >/dev/null 2>&1; }
 pulse() { rumble "$1"; sleep "$2"; rumble 0.0; sleep "$3"; }
 sample() { pulse 0.3 0.6 0.4; pulse 1.0 0.6 0.4; for _ in 1 2 3; do pulse 0.6 0.05 0.15; done; }
-# Five percentages "A B K M G", explained in src/haptics.c
-level_values() { case $1 in 1) echo "25 40 100 0 100" ;; 2) echo "35 55 100 0 100" ;; 3) echo "55 80 100 0 100" ;; esac; }
-vibration_level() { level_values "$1" | put /etc/ayaneo-haptics/level; }
+# One strength from 0 to 100 becomes the five percentages "A B K M G" of src/haptics.c. Channel B leads and gets the number
+# itself, A stays lower, clicks are so short that they need more. 0 switches the driver's gain off.
+strength_values() {
+  local k=$((20 + 2 * $1)); [ $k -gt 100 ] && k=100
+  if [ "$1" = 0 ]; then echo "0 0 1 0 0"; else echo "$(($1 * 5 / 8)) $1 $k 0 100"; fi
+}
+vibration_strength() { strength_values "$1" | put /etc/ayaneo-haptics/level; }
+valid_strength() { [[ $1 =~ ^[0-9]{1,3}$ ]] && [ "$((10#$1))" -le 100 ]; }
 vibration_undo() {
   rm -f "$T/etc/systemd/system/inputplumber.service.d/ayaneo-haptics.conf"
   rm -f "$T/etc/ayaneo-haptics/haptics.so" "$T/etc/ayaneo-haptics/haptics.so.new" "$T/etc/ayaneo-haptics/level"
@@ -26,10 +31,9 @@ vibration_undo() {
   ip_restart
 }
 vibration_install() {
-  local n=${LEVEL:-} d=$T/etc/ayaneo-haptics old i a pid
-  old=$(cat "$d/level" 2>/dev/null)
-  for i in 1 2 3; do [ -z "$n" ] && [ -n "$old" ] && [ "$(level_values $i)" = "$old" ] && n=$i; done
-  n=${n:-1}
+  local n=${STRENGTH:-} d=$T/etc/ayaneo-haptics a pid
+  [ -n "$n" ] || n=$(awk 'NF == 5 { print $2 }' "$d/level" 2>/dev/null)   # keep what was chosen before
+  valid_strength "$n" || n=5
   command -v gcc >/dev/null || pac_add gcc
   mkdir -p "$d"; chmod 755 "$d"
   gcc -O2 -Wall -fPIC -shared -nostdlib -fno-builtin -o "$d/haptics.so.new" "$HERE/src/haptics.c" || die "compiling failed, nothing changed"
@@ -37,7 +41,7 @@ vibration_install() {
     rm -f "$T/etc/ayaneo-haptics/haptics.so.new"; die "InputPlumber does not start with the new part, nothing changed"
   fi
   chmod 644 "$d/haptics.so.new"; mv "$d/haptics.so.new" "$d/haptics.so"
-  vibration_level "$n"
+  vibration_strength "$n"
   put /etc/systemd/system/inputplumber.service.d/ayaneo-haptics.conf <<'X'
 # Finer vibration on the AYANEO 2S (ayaneo-2s-steamos)
 [Service]
@@ -47,15 +51,16 @@ X
   ip_restart || { vibration_undo; die "the controller did not come back, everything removed again"; }
   pid=$(systemctl show -p MainPID --value inputplumber.service)
   grep -qs haptics.so "$T/proc/$pid/maps" || { vibration_undo; die "InputPlumber did not load the new part, everything removed again"; }
-  if [ -t 0 ] && [ -z "$LEVEL" ]; then
+  if [ -t 0 ] && [ -z "$STRENGTH" ]; then
     info "Hold the device in both hands. You feel: light, strong, three short clicks."
     sample
-    while read -r -p "   1 fine, 2 medium, 3 strong, Enter keeps level $n: " a; do
-      case $a in '') break ;; [123]) n=$a; vibration_level "$n"; sample ;; esac
+    while read -r -p "   Strength 0 (off) to 100, Enter keeps $n: " a; do
+      [ -n "$a" ] || break
+      if valid_strength "$a"; then n=$((10#$a)); vibration_strength "$n"; sample; fi
     done
     rumble 0.0
   fi
-  info "active, level $n"
+  info "active, strength $n"
 }
 vibration_remove() {
   [ -e "$T/etc/ayaneo-haptics/haptics.so" ] || { info "not installed"; return 0; }

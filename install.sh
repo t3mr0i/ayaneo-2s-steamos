@@ -7,14 +7,14 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 MODULES="tdp leds slider controller vibration fan charge"
-MODE=install PICK='' LEVEL=''
+MODE=install PICK='' STRENGTH=''
 
-usage() { sed -n '2,6s/^# \{0,1\}//p' "$0"; echo "Modules: $MODULES"; echo "Option:  --vibration-level 1|2|3   fine, medium, strong (default 1, asks if you run it in a terminal)"; }
+usage() { sed -n '2,6s/^# \{0,1\}//p' "$0"; echo "Modules: $MODULES"; echo "Option:  --vibration-strength 0-100   0 is off, default 5 (asks if you run it in a terminal)"; }
 while [ $# -gt 0 ]; do
   case $1 in
     --check) MODE=check ;;
     --uninstall) MODE=remove ;;
-    --vibration-level) LEVEL=${2:-}; shift; [[ $LEVEL =~ ^[123]$ ]] || { usage; exit 2; } ;;
+    --vibration-strength) STRENGTH=${2:-}; shift; [[ $STRENGTH =~ ^([0-9]|[1-9][0-9]|100)$ ]] || { usage; exit 2; } ;;
     -h | --help) usage; exit 0 ;;
     *) case " $MODULES " in *" $1 "*) PICK="$PICK $1" ;; *) echo "Unknown argument: $1"; usage; exit 2 ;; esac ;;
   esac

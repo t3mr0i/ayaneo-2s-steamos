@@ -42,17 +42,21 @@ ok "never wrote to the read-only partition" test ! -e "$S/violations"
 ok "lights go dark" grep -q '\[off\]' "$R/sys/class/leds/ayaneo:rgb:joystick_rings/suspend_mode"
 ok "own dkms.conf, not the downloaded one" grep -q '^PACKAGE_VERSION="0.3.5.eb849d5"' "$R/usr/src/ayaneo-platform-0.3.5.eb849d5/dkms.conf"
 ok "controller moved to InputPlumber" eq "$(hhd controllers.handheld.controller_mode.mode)" disabled
-ok "vibration level 1" eq "$(cat "$R/etc/ayaneo-haptics/level")" "25 40 100 0 100"
+ok "vibration strength 5" eq "$(cat "$R/etc/ayaneo-haptics/level")" "3 5 30 0 100"
+ok "built-in pad stays hidden after sleep" grep -qs 'TEST=="/sys/fs/cgroup/system.slice/inputplumber.service".*MODE:="0000"' "$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"
 ok "fan curve on" eq "$(hhd tdp.qam.fan.mode)" manual_edge
-ok "update keep list is complete" eq "$(grep -c ^/etc "$R/etc/atomic-update.conf.d/ayaneo-2s.conf")" 13
+ok "update keep list is complete" eq "$(grep -c ^/etc "$R/etc/atomic-update.conf.d/ayaneo-2s.conf")" 14
 EC=$R/usr/lib/modules/$K/updates/ayaneo-2s/ayaneo-ec.ko
 ok "corrected battery driver built" grep -qs AYANEO2S "$EC"; ok "SteamOS' own driver file stays" test -e "$R/usr/lib/modules/$K/kernel/drivers/platform/x86/ayaneo-ec.ko.zst"
 ok "build folder is gone" test ! -e "$R/run/ayaneo-ec-build"; ok "asks for a restart" says "starts with the next restart"
 echo 80 >"$R/etc/ayaneo-charge/limit"
 cp "$R/home/.local/state/ayaneo-2s/controller-before" "$S/before"; F1=$(ours)
-LAST="second run"; run --vibration-level 2; ok "succeeds" eq $RC 0; ok "same files" eq "$(ours)" "$F1"; ok "level changed" eq "$(cat "$R/etc/ayaneo-haptics/level")" "35 55 100 0 100"
+LAST="second run"; run --vibration-strength 40; ok "succeeds" eq $RC 0; ok "same files" eq "$(ours)" "$F1"; ok "strength changed" eq "$(cat "$R/etc/ayaneo-haptics/level")" "25 40 100 0 100"
 ok "remembered state is untouched" cmp -s "$S/before" "$R/home/.local/state/ayaneo-2s/controller-before"
-LAST="third run"; run vibration; ok "keeps the chosen level" eq "$(cat "$R/etc/ayaneo-haptics/level")" "35 55 100 0 100"
+LAST="third run"; run vibration; ok "keeps the chosen strength" eq "$(cat "$R/etc/ayaneo-haptics/level")" "25 40 100 0 100"
+run --vibration-strength 0 vibration; ok "0 means off" eq "$(cat "$R/etc/ayaneo-haptics/level")" "0 0 1 0 0"; run vibration; ok "off stays off" eq "$(cat "$R/etc/ayaneo-haptics/level")" "0 0 1 0 0"
+LAST="update of an older installation"; rm "$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"; run --check; ok "says that it is outdated" says "controller *outdated"
+run controller; ok "succeeds" eq $RC 0; ok "adds the rule" test -e "$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"; ok "controller did not restart" says "already active"
 LAST="check after a SteamOS update"; mv "$EC" "$S/ec"; run --check; ok "says that the driver is missing" says "charge *driver missing"
 mv "$S/ec" "$EC"; ok "chosen charge limit is kept" eq "$(cat "$R/etc/ayaneo-charge/limit")" 80
 echo tdp.amd_energy.gpu_freq.mode=manual >>"$S/hhd"
@@ -77,6 +81,7 @@ fresh "InputPlumber finds no controller"; : >"$S/no-pad"; run controller; ok "re
 fresh "controller lost after the vibration change"; run controller; : >"$S/no-return"; run vibration; ok "reports it" eq $RC 1; ok "removed again" test ! -e "$R/etc/ayaneo-haptics"
 fresh "no HHD"; : >"$S/active"; run; ok "reports it" eq $RC 1; ok "explains it" says "Handheld Daemon (HHD) is not installed"; ok "lights still work" says "leds *ok"
 fresh "uninstall without install"; run --uninstall; ok "succeeds" eq $RC 0; ok "HHD keeps the controller" eq "$(hhd controllers.handheld.controller_mode.mode)" hori_steam
+fresh "bad strength"; run --vibration-strength 101 vibration; ok "refuses" eq $RC 2; ok "changes nothing" test ! -e "$S/calls"
 fresh "bad argument"; run nonsense; ok "refuses" eq $RC 2; ok "changes nothing" test ! -e "$S/calls"
 
 fresh "fan helper"; P=$R/sys/class/hwmon/hwmon5; /bin/bash "$HERE/../src/fan-sleep.sh" before; ok "firmware during sleep" eq "$(cat "$P/pwm1_enable")" 2
