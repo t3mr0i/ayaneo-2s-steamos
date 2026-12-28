@@ -98,7 +98,8 @@ device a battery at 44 % was empty some time within five days of standby. No dri
 
 The BIOS comes in two variants. This device has 2.16 with the internal label `OnlyS4`, which means hibernation only. AYANEO's
 [download 20241112](https://wiki.ayaneo.com.cn/docs/TDFQwwVtgi7N5vkNglFcKi2wngg), described as "adds system sleep", contains
-2.15 with the label `MS` for Modern Standby. The number is lower, the sleep support is what differs. In
+2.15 with the label `MS` for Modern Standby. The number is lower, but the files differ in little more than the sleep setting
+([details](docs/findings.md)). In
 [this Bazzite thread](https://github.com/ublue-os/bazzite/issues/5580) an owner who has it reports working sleep. It has not
 been tried here yet. Flashing a BIOS can brick the device. Until then, shut the device down when you will not use it for a
 day or more.

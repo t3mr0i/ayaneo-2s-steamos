@@ -128,6 +128,14 @@ restarting.
 - AYANEO's BIOS download 20241112 "adds system sleep". The file inside is 2.15_S20 from 20 March 2024 with the build label
   `6400_MS`. The device has 2.16_S20 from 22 March 2024 with the label `6400_OnlyS4`. Both share the same ROM ID and AGESA
   version, and 287 of 322 firmware modules are identical. Not tried here. There is also an embedded controller update from 20240526.
+- What differs between the two, read from the files: the AMD setting "S3/Modern Standby Support" defaults to `S3 Enable` in
+  2.16 and to `Modern Standby Enable` in 2.15, the ACPI table of 2.16 has no `_S3_` entry, the setup data differs slightly,
+  and version, dates and signature differ. So 2.16 selects a sleep state that its own ACPI table does not offer, which leaves
+  hibernation. No other fix was found that 2.15 would lack.
+- Owners used to flip that setting with a BIOS editor. It [worked on a Geek 1S but kept resetting](https://universal-blue.discourse.group/t/1046).
+  Not recommended here.
+- After waking with working sleep, a Geek 1S owner sometimes had [no controller](https://github.com/ShadowBlip/ayaneo-platform/issues/26)
+  until the next sleep or restart. Watch for this after the BIOS change.
 - The closely related SuiPlay0X1 needed about [26 seconds to fall asleep](https://github.com/ublue-os/bazzite/issues/4976) on
   an older kernel. Wait half a minute before you judge a sleep test.
 
