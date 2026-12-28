@@ -68,22 +68,24 @@ drivers live there. The settings in `/etc` are put on SteamOS's keep list.
 
 ## Power
 
-Choose any limit from 4 to 30 W. These ways work side by side and stay in step:
+It works as on a Steam Deck, only with more room: 30 W instead of 15 W. While the TDP limit in Steam's performance menu is off, the
+chip may take up to 30 W. On the idle desktop it still drew only 3.8 W. A game without a frame limit can use all of it, which
+drains the battery fast. Switch the limit on to choose any value from 4 to 30 W. These ways work side by side and stay in step:
 
 - the TDP slider in Steam's performance menu (the ... button)
-- HHD's own menu
+- HHD's own menu. It can jump to 8 W when you go down to 13 W or less. Set the value a second time then
 - `steamosctl set-tdp-limit 15`, and every program that uses SteamOS' own interface like this command
 
 The Decky plugin **PowerTools** cannot change the watts here. Version 2.0.3 does not recognise this chip. Leave it that way: its
 profile for the 7840U goes up to 53 W, and it would write to the chip next to HHD.
 
 At 7 W the graphics chip stayed at its lowest clock under load. At 15 W it was two and a half times as fast, in one short benchmark
-run each. If a game stays slow, look for a fixed GPU clock in the same menu and switch it off. If you want a fixed clock, it now
+run each. 30 W added another 23 % over 15 W, but the chip drew about twice as much, 37 instead of 18 W. If a game stays slow, look for a fixed GPU clock in the same menu and switch it off. If you want a fixed clock, it now
 stays when the watts change. HHD used to reset it.
 
 ## Charge limit
 
-**This module is new. It has been built and tested with a simulated battery, but not installed on a real 2S yet.** The driver it
+**This module is new. It is installed on a real 2S, but has only controlled a simulated battery so far.** The driver it
 replaces also controls the fan. The fan code is unchanged.
 
 After the installation and a restart, Steam's settings should offer a battery charging limit from 50 to 100 %.
@@ -162,8 +164,10 @@ BIOS 2.16 unless noted.
 - **On BIOS 2.15:** after flashing, the same six modules were still active. 25 power limits between 4 and 30 W, up and down, set
   with `steamosctl`, all arrived in HHD. Two limits set in HHD arrived in SteamOS. A fixed GPU clock survived three changes of the
   watts. All of this from the desktop, not in a game. One sleep of two minutes worked, with the power button, on the charger.
-- **`charge` so far:** the corrected driver builds on the device, and the service switched a simulated battery correctly there.
-  It has not been installed yet. The owner of another 2S with BIOS 2.15
+- **30 W:** 45 seconds of full load on processor and graphics with the fan curve from this repository. The chip held 32 W and reached
+  72 °C, still rising by about 1 °C every five seconds, with the fan at 3000 rpm.
+- **`charge` so far:** the corrected driver is built and installed on the device, but the restart it needs is still to come. The
+  service switched a simulated battery correctly there. The owner of another 2S with BIOS 2.15
   [showed that pausing works](https://github.com/ublue-os/bazzite/issues/5506).
 - **In simulation only:** a first installation from scratch and `--uninstall`. `tests/run.sh` runs both against a fake
   device, including failed builds, a controller that does not come back and repeated runs. `tests/test_services.py` checks the

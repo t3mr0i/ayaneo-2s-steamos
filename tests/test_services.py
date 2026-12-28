@@ -86,12 +86,21 @@ for value in (101, -2):
         ok(f"refuses {value}", service.limit, -1)
 
 bridge = load("tdp-bridge")
-write(tmp.name + "/state.yml", "x")
-bridge.STATE, hhd = (tmp.name + "/state.yml", tmp.name + "/missing.yml"), [7]
+bridge.STATE, hhd, asked = (tmp.name + "/missing.yml", tmp.name + "/state.yml"), [7], []
+
+
+def state(entry, stamp):
+    write(tmp.name + "/state.yml", f"version: 1\ntdp:\n  other:\n    tdp: 99\n  qam:\n    boost: default\n    tdp: {entry}\n    fan:\n      mode: x\nhhd:\n  qam:\n    tdp: 1\n")
+    os.utime(tmp.name + "/state.yml", ns=(stamp, stamp))
+
+
+state(7, 1)
+ok("finds the watts in HHD's file", bridge.saved(), "7")
 
 
 async def follow():
     async def current(_):
+        asked.append(1)
         return hhd[0]
 
     async def pause(_, real=asyncio.sleep):
@@ -102,15 +111,20 @@ async def follow():
     task = asyncio.create_task(tdp.follow())
     await asyncio.sleep(0.05)
     ok("same value, no message", tdp.sent, [])
+    state(7, 2)
+    await asyncio.sleep(0.05)
+    ok("file rewritten without a change: HHD is not asked again", len(asked), 1)
     hhd[0] = 12
-    os.utime(tmp.name + "/state.yml", ns=(1, 1))
+    state(12, 3)
     await asyncio.sleep(0.05)
     ok("a change in HHD reaches SteamOS once", tdp.sent, [{"TdpLimit": 12}])
     async with tdp.lock:
         hhd[0] = 8
-        os.utime(tmp.name + "/state.yml", ns=(2, 2))
+        state("default", 4)
         await asyncio.sleep(0.05)
         ok("keeps out while Steam sets a value", tdp.now, 12)
+    await asyncio.sleep(0.05)
+    ok("and catches up afterwards", tdp.now, 8)
     task.cancel()
 
 

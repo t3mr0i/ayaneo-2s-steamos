@@ -59,6 +59,17 @@ SteamOS Manager had no `TdpLimit1` interface for the 2S. Version 26.4.1 can take
 off in Steam, Steam sends the maximum, 30 W. HHD saves each change to its settings file, so the service watches that file and
 reports changes made in HHD's own menu to SteamOS Manager as well.
 
+**15 or 30 W.** Two short runs of vkmark (blur, 1920x1200) each, GPU clock automatic, on the charger:
+
+| Limit | Frames per second | GPU clock | Drawn by the chip |
+|---|---|---|---|
+| 15 W | 2762 and 2530 | about 2000 MHz | 20 and 17 W |
+| 30 W | 3258 and 3259 | 2700 MHz, its maximum | 36 and 37 W |
+
+**Processor time.** HHD rewrites its settings file about every two seconds, usually with the same content. The service used to ask
+HHD each time, which took 4.5 % of one CPU thread. It now reads the watts from the file and asks only when they changed: 3 ms in
+20 s.
+
 ## Charge limit
 
 Not installed on a real 2S yet. Built on the device, tested with a simulated battery.

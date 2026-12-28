@@ -8,6 +8,7 @@ Runs as the normal user and never touches hardware itself.
 """
 import asyncio
 import os
+import re
 import sys
 
 from dbus_next import BusType, DBusError, Message, MessageType
@@ -54,6 +55,19 @@ async def limits():
 async def current(default):
     _, out = await run(f"{BIN}/hhdctl", "get", "tdp.qam.tdp", "--values")
     return int(out) if out.isdigit() else default
+
+
+def saved():
+    """The watt entry in HHD's settings file, a number or "default". HHD rewrites that file every few seconds, mostly unchanged,
+    and asking HHD itself starts a program. So HHD is only asked when this entry changes.
+    """
+    for file in STATE:
+        try:
+            with open(file) as f:
+                if m := re.search(r"^tdp:\n(?:  .*\n)*?  qam:\n(?:    .*\n)*?    tdp: *(.*)$", f.read(), re.M):
+                    return m[1]
+        except OSError:
+            pass
 
 
 class TdpLimit1(ServiceInterface):
@@ -106,12 +120,16 @@ class TdpLimit1(ServiceInterface):
         seen = None
         while True:
             await asyncio.sleep(2)
-            stamp = [os.stat(f).st_mtime_ns for f in STATE if os.path.exists(f)]
-            if stamp == seen or self.busy():
+            if self.busy():
                 continue
-            seen = stamp
+            entry = saved() or [os.stat(f).st_mtime_ns for f in STATE if os.path.exists(f)]
+            if entry == seen:
+                continue
             watt = await current(self.now)
-            if watt != self.now and not self.busy():
+            if self.busy():
+                continue
+            seen = entry
+            if watt != self.now:
                 print(f"HHD was set to {watt} W", flush=True)
                 self.now = watt
                 self.emit_properties_changed({"TdpLimit": watt})
