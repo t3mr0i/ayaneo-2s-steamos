@@ -2,10 +2,10 @@
 
 One script that makes an AYANEO 2S behave more like a Steam Deck under SteamOS 3.9. It repairs the power limit, adds the
 TDP slider and a battery charge limit to Steam's own menus, hands the buttons back to Steam, softens the vibration, turns the
-joystick lights off during sleep and runs the fan more quietly.
+joystick lights off during sleep, runs the fan more quietly and keeps the device from hanging for minutes when it falls asleep.
 
-**Status:** worked out on one device in December 2026. This installer has run there once, on a system
-that already had the packages and drivers. A first installation from scratch has only been simulated, and the newest modules,
+**Status:** worked out on one device in December 2026. This installer has run there several times, on a
+system that already had the packages and drivers. A first installation from scratch has only been simulated, and the newest modules,
 `charge`, `standby` and `sensor`, have not proven themselves on the device yet. Read [what was tested](#what-was-tested) before you use it.
 
 | Module | Before | After |
@@ -49,6 +49,14 @@ sudo ./install.sh --uninstall              # undo everything
 sudo ./install.sh --uninstall fan          # undo one module
 ```
 
+To get a newer version of this project, run this in its folder. `--check` marks what is outdated, your settings stay:
+
+```bash
+git pull
+./install.sh --check
+sudo ./install.sh
+```
+
 **After a SteamOS update, run `sudo ./install.sh` again.** Updates replace the system partition, and the three kernel
 drivers live there. The settings in `/etc` are put on SteamOS's keep list.
 
@@ -72,7 +80,9 @@ drivers live there. The settings in `/etc` are put on SteamOS's keep list.
 
 It works as on a Steam Deck, only with more room: 30 W instead of 15 W. While the TDP limit in Steam's performance menu is off, the
 chip may take up to 30 W. On the idle desktop it still drew only 3.8 W. A game without a frame limit can use all of it, which
-drains the battery fast. Switch the limit on to choose any value from 4 to 30 W. These ways work side by side and stay in step:
+drains the battery fast: in Hi-Fi RUSH the whole device drew 31 to 32 W in one sample, and Steam's overlay showed up to 45 W. The
+battery holds 49 Wh. Switch the limit on to choose any value from 4 to 30 W. For most games, 15 W, an automatic GPU clock and a frame
+limit of 40 or 45 are a good start. These ways work side by side and stay in step:
 
 - the TDP slider in Steam's performance menu (the ... button)
 - HHD's own menu. It can jump to 8 W when you go down to 13 W or less. Set the value a second time then
@@ -185,6 +195,7 @@ BIOS 2.16 unless noted.
   background services of `tdp` and `charge`.
 - **`standby` so far:** its first version caught a real pile-up of 300 jobs on the idle desktop. The driver's switch stopped it from growing, but
   the waiting jobs still took their time. The current version keeps the switch on from the start and has not run on the device yet.
+- **`sensor` so far:** the endless polling was measured on the device, the module itself has only run in the simulation.
 - **Not confirmed yet:** whether the extra Xbox controller stays away after every sleep (the first version of the rule failed in some, the
   corrected one hits the right device in a dry run), how the vibration feels in a game at the new default, the charge limit on the real battery, battery drain over a whole night, the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
   how the fan behaves during a long sleep, and the fan curve in a long game.
