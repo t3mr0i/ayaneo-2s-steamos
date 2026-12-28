@@ -96,12 +96,12 @@ To compare on your device: `python3 -I tools/fan-measure.py firmware`, then `pyt
 The 2S has no deep sleep under Linux. Its firmware does not offer the power state, so the chip stays partly awake. On this
 device a battery at 44 % was empty some time within five days of standby. No driver can fix that.
 
-AYANEO's [support page](https://wiki.ayaneo.com.cn/docs/TDFQwwVtgi7N5vkNglFcKi2wngg) lists a newer BIOS, 20241112, described
-as "adds system sleep". In [this Bazzite thread](https://github.com/ublue-os/bazzite/issues/5580) an owner who has it reports
-working sleep. AYANEO's own instructions use Windows. A
-[USB stick with an EFI shell](https://github.com/dansl/Steamy-Handheld-PC#readme) is the usual way without it. Neither has been
-tried here. Flashing a BIOS can brick the device. Until then, shut the
-device down when you will not use it for a day or more.
+The BIOS comes in two variants. This device has 2.16 with the internal label `OnlyS4`, which means hibernation only. AYANEO's
+[download 20241112](https://wiki.ayaneo.com.cn/docs/TDFQwwVtgi7N5vkNglFcKi2wngg), described as "adds system sleep", contains
+2.15 with the label `MS` for Modern Standby. The number is lower, the sleep support is what differs. In
+[this Bazzite thread](https://github.com/ublue-os/bazzite/issues/5580) an owner who has it reports working sleep. It has not
+been tried here yet. Flashing a BIOS can brick the device. Until then, shut the device down when you will not use it for a
+day or more.
 
 ## What was tested
 
@@ -112,11 +112,13 @@ Each step was developed and run on one AYANEO 2S with SteamOS 3.9.10, kernel 7.2
   setting were still there. After one sleep of twelve minutes the controller, the power limit and the vibration setting were
   too. The fan curve was measured with the measuring tool.
 - **This installer on the device:** one run over the separate scripts. All six modules reported ok, the controller came
-  back, write protection was on again, and the idle fan went from 1850 to 1510 rpm.
+  back, write protection was on again, and the idle fan went from 1850 to 1510 rpm. After a full shutdown the fan curve, the
+  vibration setting, the controller and the power limit came back by themselves. In a sleep of nine seconds the fan service
+  ran before and after as intended.
 - **In simulation only:** a first installation from scratch and `--uninstall`. `tests/run.sh` runs both against a fake
   device, including failed builds, a controller that does not come back and repeated runs.
 - **Not confirmed yet:** the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
-  vibration after a restart, the fan service before sleep, and the fan curve in a long game.
+  how the fan behaves during a long sleep, and the fan curve in a long game.
 
 Known gaps on this device: the motion sensor stays silent, and the vibration motor is only reachable as an Xbox-style
 rumble motor, so real HD haptics are out of reach for now.

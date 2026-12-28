@@ -125,7 +125,9 @@ restarting.
   happened since.
 - Hibernation started by HHD worked once in the morning of the same day (three hours), then failed twice.
 - Away from the charger, a battery at 44 % (21.6 Wh) was empty when the device was next switched on five days later.
-- AYANEO's BIOS 20241112 "adds system sleep". Not tried here. There is also an embedded controller update from 20240526.
+- AYANEO's BIOS download 20241112 "adds system sleep". The file inside is 2.15_S20 from 20 March 2024 with the build label
+  `6400_MS`. The device has 2.16_S20 from 22 March 2024 with the label `6400_OnlyS4`. Both share the same ROM ID and AGESA
+  version, and 287 of 322 firmware modules are identical. Not tried here. There is also an embedded controller update from 20240526.
 - The closely related SuiPlay0X1 needed about [26 seconds to fall asleep](https://github.com/ublue-os/bazzite/issues/4976) on
   an older kernel. Wait half a minute before you judge a sleep test.
 
@@ -142,8 +144,8 @@ piled up and the network dropped for a moment. They cleared after half an hour. 
 you see this.
 
 On 23 December the graphics driver also logged long series of read errors on the display port (`dce_aux`), 1722 lines in three
-minutes at worst. They began after the first failed hibernation and survived a restart. Nothing visible went wrong. None
-have appeared since the device was started again on 28 December. Whether the two problems belong together is open.
+minutes at worst. They began after the first failed hibernation and survived a restart. Nothing visible went wrong. On 28 December one
+boot had none and the next had 128 lines within six seconds. Whether the two problems belong together is open.
 
 ## Not needed
 
