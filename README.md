@@ -5,18 +5,19 @@ TDP slider and a battery charge limit to Steam's own menus, hands the buttons ba
 joystick lights off during sleep and runs the fan more quietly.
 
 **Status:** worked out on one device in December 2026. This installer has run there once, on a system
-that already had the packages and drivers. A first installation from scratch has only been simulated, and the newest module,
-`charge`, has not controlled the real battery yet. Read [what was tested](#what-was-tested) before you use it.
+that already had the packages and drivers. A first installation from scratch has only been simulated, and the newest modules,
+`charge` and `standby`, have not proven themselves on the device yet. Read [what was tested](#what-was-tested) before you use it.
 
 | Module | Before | After |
 |---|---|---|
 | `tdp` | Handheld Daemon (HHD) shows a power limit, but the chip ignores it | The limit works: at 8 W the chip draws 10 W under full load, at 15 W it draws 17 W |
 | `slider` | No TDP slider in Steam | Slider in the performance menu, 4 to 30 W |
-| `controller` | Steam sees an Xbox controller | Steam sees a Steam Deck controller, with Deck layouts, also after sleep. Extra buttons not confirmed yet |
+| `controller` | Steam sees an Xbox controller | Steam sees a Steam Deck controller, with Deck layouts. Extra buttons not confirmed yet |
 | `vibration` | Every menu tick is a 50 to 150 ms buzz at full strength | 20 ms clicks and softer rumble, strength 0 to 100 |
 | `leds` | Joystick rings glow while the device sleeps | The driver switches them off for sleep |
 | `fan` | 2540 rpm after a minute of full load at 15 W | 1500 rpm, 2 °C warmer, see [Fan](#fan) |
 | `charge` | The battery always charges to 100 % | Charge limit in Steam's settings, for example 80 %. **New, not run on the real battery yet**, see [Charge limit](#charge-limit) |
+| `standby` | Falling asleep sometimes takes one to two minutes with a black screen | Meant to take under a second every time. **New, not proven yet**, see [Sleep](#sleep) |
 
 ## Install
 
@@ -24,7 +25,7 @@ You need SteamOS 3.9 on an AYANEO 2S, a password for your user (`passwd`) and
 [Handheld Daemon](https://github.com/hhd-dev/hhd) (HHD) 4.1 or newer, already running. HHD's own installer refuses to
 run on SteamOS. On the device used here it most likely came from a
 [community setup for the SuiPlay0X1](https://www.reddit.com/r/ayaneo/comments/1vd9kgu/how_i_turned_my_suiplay0x1_into_an_ayaneo_2s/),
-which this project has not reviewed. `leds`, `vibration` and `charge` do not need HHD.
+which this project has not reviewed. `leds`, `vibration`, `charge` and `standby` do not need HHD.
 
 Close your game, switch to desktop mode and open Konsole. Have a keyboard ready: the controller drops out for up to a
 minute, and the script asks you how strong the vibration should be.
@@ -37,10 +38,10 @@ sudo ./install.sh
 ```
 
 `--check` changes nothing. It lists the modules and says which ones cannot run and why. After the installation, shut the
-device down completely and switch it on again. Without module names the script installs all seven, including the new `charge`.
+device down completely and switch it on again. Without module names the script installs all eight, including the new `charge` and `standby`.
 
 ```bash
-sudo ./install.sh tdp slider controller vibration leds fan   # everything except the charge limit
+sudo ./install.sh tdp slider controller vibration leds fan standby   # everything except the charge limit
 sudo ./install.sh vibration fan            # only these modules
 sudo ./install.sh --vibration-strength 10 vibration   # 0 is off, 100 is full, default 7
 sudo ./install.sh --uninstall              # undo everything
@@ -130,7 +131,7 @@ until HHD runs again. `sudo ./install.sh --uninstall fan` brings the firmware's 
 
 To compare on your device: `python3 -I tools/fan-measure.py firmware`, then `python3 -I tools/fan-measure.py quiet`.
 
-## Sleep: the biggest open problem
+## Sleep
 
 It depends on your BIOS, which comes in two variants. `cat /sys/class/dmi/id/bios_version` shows yours.
 
@@ -142,11 +143,18 @@ It depends on your BIOS, which comes in two variants. `cat /sys/class/dmi/id/bio
   is lower, but the files differ in little more than the sleep setting ([details](docs/findings.md)).
 
 This device now runs 2.15. Linux finds the low-power sleep and AMD's power management device since then, and the modules kept
-working. In a first sleep of two minutes on the charger, the chip spent 99 % of the time in its deepest sleep state and woke up
-normally. **Once the device did not wake up**: put to sleep in the middle of a game, it had to be switched off with the power
-button. Three more sleeps in the same game worked right after that ([details](docs/findings.md#sleep-in-a-game)), so save before you press
-the button. **How much battery a night costs has not been measured yet.** In
+working. In two and a half hours of standby on battery, the charge went from 70 to 68 %, and part of that was use before the
+sleep. Waking up takes about half a second. In
 [this Bazzite thread](https://github.com/ublue-os/bazzite/issues/5580) an owner with the same package reports working sleep.
+
+**Falling asleep is the weak spot.** Usually it takes 0.2 seconds, but several times it took 30 to 120 seconds with a black screen,
+the fan on and no reaction to the power button. Once the device was switched off by force during that. It looks like false
+events from the USB-C display connection: with no charger or USB device in the log, up to a thousand of them waited in the graphics driver, which
+works through all of them before it sleeps ([details](docs/findings.md#falling-asleep-slowly)). `standby` tells the driver to skip
+them while it falls asleep, and pauses the display detection for ten minutes when more than 20 pile up. If you plug in a screen
+during such a pause, it stays dark. Unplug it and plug it in again later, or let the device sleep once.
+`journalctl -u ayaneo-standby-guard` shows each time this happened.
+
 Flashing a BIOS can brick the device, and this project neither does it for you nor ships the files. With 2.16, shut the device
 down when you will not use it for a day or more.
 
@@ -173,9 +181,11 @@ BIOS 2.16 unless noted.
   [showed that pausing works](https://github.com/ublue-os/bazzite/issues/5506).
 - **In simulation only:** a first installation from scratch and `--uninstall`. `tests/run.sh` runs both against a fake
   device, including failed builds, a controller that does not come back and repeated runs. `tests/test_services.py` checks the
-  two background services.
-- **Not confirmed yet:** why the device once did not wake up in a game, whether the extra Xbox controller stays away after a real sleep (a dry run of the rule on the device
-  says so), how the vibration feels in a game at the new default, the charge limit on the real battery, battery drain during sleep with BIOS 2.15, the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
+  background services of `tdp` and `charge`.
+- **`standby` so far:** two sleeps in a running game with the driver's switch on took 0.2 seconds each to fall asleep, but nothing had
+  piled up at that time. The proof with a real pile-up is missing.
+- **Not confirmed yet:** whether the extra Xbox controller stays away after every sleep (the first version of the rule failed in some, the
+  corrected one hits the right device in a dry run), how the vibration feels in a game at the new default, the charge limit on the real battery, battery drain over a whole night, the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
   how the fan behaves during a long sleep, and the fan curve in a long game.
 
 Known gaps on this device: the motion sensor stays silent, and the vibration motor is only reachable as an Xbox-style

@@ -10,16 +10,18 @@ controller_check() {
 }
 HIDE=/etc/udev/rules.d/72-ayaneo-hide-pad.rules
 controller_active() { systemctl is-active -q inputplumber.service && [ "$(hget $CO)" = disabled ]; }
-controller_state() { if ! controller_active; then echo "not installed"; elif [ -e "$T$HIDE" ]; then echo installed; else echo outdated; fi; }
+controller_state() { if ! controller_active; then echo "not installed"; elif controller_rule | cmp -s - "$T$HIDE"; then echo installed; else echo outdated; fi; }
 # After every sleep the built-in pad comes back under a new number. InputPlumber hides it again, but Steam is faster and
 # lists an extra "Xbox 360 Controller". This hides the pad from the first moment, as long as InputPlumber runs.
-controller_hide_pad() {
-  put $HIDE <<'R'
+# The rule may only use the path: after waking the pad appears twice in a row, and when udev gets to the first one, its name
+# and numbers are gone already. A rule that asks for them misses, and udev opens the node of the second one to Steam.
+controller_rule() {
+  cat <<'R'
 # AYANEO 2S: Steam should only see InputPlumber's controller, not the built-in Xbox pad behind it
-SUBSYSTEM=="input", KERNEL=="event*|js*", ATTRS{phys}=="usb-0000:c4:00.3-4/input0", ATTRS{id/vendor}=="045e", ATTRS{id/product}=="028e", TEST=="/sys/fs/cgroup/system.slice/inputplumber.service", MODE:="0000", GROUP:="root", TAG-="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*|js*", DEVPATH=="*/0000:c4:00.3/usb*/*-4/*-4:1.0/input/input*/*", TEST=="/sys/fs/cgroup/system.slice/inputplumber.service", MODE:="0000", GROUP:="root", TAG-="uaccess"
 R
-  udevadm control --reload
 }
+controller_hide_pad() { controller_rule | put $HIDE; udevadm control --reload; }
 # Virtual Valve controllers: HHD's carry "(HHD)" in their name, InputPlumber's do not.
 pads() {
   local f t

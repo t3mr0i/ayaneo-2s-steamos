@@ -99,6 +99,7 @@ keep_list() {
   for f in /etc/udev/rules.d/90-ayaneo-led-standby.rules /etc/udev/rules.d/72-ayaneo-hide-pad.rules /etc/dbus-1/system.d/ayaneo-tdp.conf /etc/steamos-manager/remotes.d/ayaneo-tdp.toml \
     /etc/ayaneo-haptics/haptics.so /etc/ayaneo-haptics/level /etc/systemd/system/inputplumber.service.d/ayaneo-haptics.conf \
     /etc/systemd/system/ayaneo-fan-sleep.service /etc/ayaneo-fan/sleep.sh \
+    /etc/systemd/system/ayaneo-standby-guard.service /etc/systemd/system/ayaneo-standby-sleep.service /etc/ayaneo-standby/guard.sh \
     /etc/ayaneo-charge/charge-limit.py /etc/ayaneo-charge/limit /etc/systemd/system/ayaneo-charge-limit.service \
     /etc/dbus-1/system.d/ayaneo-charge.conf /etc/steamos-manager/remotes.d/ayaneo-charge.toml; do
     [ -e "$T$f" ] && l="$l$f"$'\n'

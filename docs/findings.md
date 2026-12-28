@@ -99,10 +99,14 @@ busy" and made waking up take 13 to 20 seconds.
 
 The built-in pad drops off USB in every sleep and returns under a new input number. InputPlumber 0.78.0 hides it by that number,
 so its old rule misses and the new one comes too late: Steam has already listed an extra "Xbox 360 Controller" next to the Deck
-controller, after each of six sleeps in Steam's log. `72-ayaneo-hide-pad.rules` matches the USB port instead and hides the pad
-from the first moment, but only while InputPlumber runs. Without InputPlumber the pad stays visible, so the device is never left
-without a controller. In a dry run on the device (`udevadm test`, with InputPlumber's own rules masked) the pad got mode 0000
-with the rule and was open to Steam without it.
+controller, after each of six sleeps in Steam's log. `72-ayaneo-hide-pad.rules` matches the USB port instead and hides the pad,
+but only while InputPlumber runs. Without InputPlumber the pad stays visible, so the device is never left without a controller.
+
+The first version of that rule asked for `ATTRS{phys}` and the vendor number and failed after some sleeps. udev's debug log shows why:
+after waking, the pad appears, vanishes and appears again within a tenth of a second. When udev processes the first appearance, its
+files in `/sys` are gone, so the attributes are empty and the rule misses. The device node already belongs to the second one, and
+udev opens it to the user for 170 ms. That was enough for Steam. The rule now uses only `DEVPATH`, which comes with the event itself.
+`udevadm test` on the device: it hits `event5` and `js0` of the built-in pad and none of the other 16 input devices.
 
 Games may still talk about an Xbox 360 controller. That one comes from Steam itself: Steam Input shows most games a virtual
 "Microsoft X-Box 360 pad".
@@ -220,22 +224,38 @@ About the two versions:
 - The closely related SuiPlay0X1 needed about [26 seconds to fall asleep](https://github.com/ublue-os/bazzite/issues/4976) on
   an older kernel. Wait half a minute before you judge a sleep test.
 
-### Sleep in a game
+- A sleep of 2 h 34 min on battery: 70 % five minutes before, 68 % after.
 
-On 28 December, 21:08, the device went to sleep in a running game (Hi-Fi RUSH, three minutes in) and never came back. It had to be
-switched off with the power button. The log ends with `PM: suspend entry (s2idle)`, as it always does when Linux hangs after that
-point, because later lines reach the disk only after waking up. So it is unknown whether falling asleep or waking up failed.
+### Falling asleep slowly
 
-What was the same in three sleeps of the same game two minutes later, which all worked: 12 W limit, GPU clock fixed at 1600 MHz,
-battery power, all modules of this repository, the corrected battery driver. These settings alone do not explain the hang. What was
-different: 22 minutes of uptime with another game before, and a longer time in the game.
+Time from "Suspending console" to the point where the hardware sleeps, all on 28 and 29 December with BIOS 2.15:
 
-Four seconds before the button was pressed, the log shows a corrected memory error (`MC16_STATUS`, `CECC`). The kernel can
-report such errors minutes late. The device had some before 23 December too, without a known hang. Whether they are related is open.
+| Sleep | Situation | Time |
+|---|---|---|
+| more than ten | desktop, menu, or a game just started | 0.2 s |
+| 21:08 | Hi-Fi RUSH, over three minutes | not finished after 95 s, switched off by force |
+| 21:28 | game, one minute | broken off after 95 s |
+| 21:31 | game, four minutes | 31 s |
+| 21:43 | game, 30 W and automatic GPU clock | broken off after 122 s, second attempt 64 s |
+| 21:56 | desktop | 71 s |
+| 00:36 and 00:37 | game, three and four minutes, display detection off | 0.2 s |
 
-The sleep code of the two drivers this repository adds has no wait without a time limit: `ayaneo-platform` stops its thread and
-writes the lights, `ayaneo-ec` does nothing in normal sleep. That makes them unlikely, not impossible. No report of the same hang on
-a 2S was found. To see how often it happens: `sudo bash tools/standby-test.sh` while a game runs.
+So the 21:08 case was probably the same slow sleep and not a crash. The game, the power limit and a fixed GPU clock are not the cause:
+it also happened on the desktop, at 30 W and with the automatic clock. Waking up took half a second each time.
+
+What was going on: the load average was 685 at 21:48. Over a thousand kernel jobs (`kworker/13:...H+events_highpri`) were
+waiting on processor 13, the one that also receives all interrupts of the graphics chip. At 21:52 there were 122 without any game. At 00:35
+there were none, and the sleeps were fast.
+
+The source of `amdgpu` in Linux 7.2.15 fits this. `amdgpu_dm_irq_schedule_work` queues one high-priority job for every event on a display
+connector, on the processor that took the interrupt. The jobs run one after the other under a lock and try to talk to a screen.
+Before sleep, `amdgpu_dm_irq_suspend` waits for every one of them. 71 seconds for some hundred jobs means about a tenth of a second for each.
+During the slow sleeps the driver also logged "Alt mode has timed out after 558 ms", which it does when a USB-C port reports a screen
+that never answers. KDE's log shows hotplug events on `DP-2` at 21:38 and from 21:54 to 21:56. The log shows no charger and no USB device at that time.
+
+Not known: which event it is exactly, and why the port reports it only at times. `standby-guard.sh` writes to the journal what a
+waiting job waits for and whether the driver's switch `amdgpu_dm_disable_hpd` clears the pile. With the switch on, these jobs return
+before they take the lock.
 
 ## Motion sensor
 

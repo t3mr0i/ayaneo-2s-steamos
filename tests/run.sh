@@ -18,6 +18,7 @@ fresh() { # a 2S after a typical HHD setup: InputPlumber masked, no headers, wri
   ln -s "$HERE/mock" "$R/usr/bin/hhdctl"; : >"$R/usr/bin/hhd.steamos"
   printf 'HID_ID=0003:000028DE:00001205\nHID_NAME=Steam Controller (HHD)\n' >"$R/sys/class/hidraw/hidraw7/device/uevent"
   echo ayaneo_ec >"$R/sys/class/hwmon/hwmon5/name"; echo 1 >"$R/sys/class/hwmon/hwmon5/pwm1_enable"; echo 77 >"$R/sys/class/hwmon/hwmon5/pwm1"
+  mkdir -p "$R/proc" "$R/sys/kernel/debug/dri/0" "$R/run/ayaneo-standby"; echo "amdgpu 1 0 - Live 0x0" >"$R/proc/modules"; echo 0 >"$R/sys/kernel/debug/dri/0/amdgpu_dm_disable_hpd"
   echo enabled >"$S/ro"; echo 333 >"$S/free"; echo 7.2-1 >"$S/repo-version"; echo good >"$S/download"; echo 0C700E8E7EC1F5A7FB529FA >"$S/ec-version"
   printf 'linux-neptune-72\ndkms\n' >"$S/pkgs"; echo "hhd@$(id -un).service" >"$S/active"
   printf 'inputplumber.service\ninputplumber.socket\n' >"$S/masked"; : >"$S/dkms"; : >"$S/enabled"
@@ -35,7 +36,7 @@ ours() { find "$R/etc" "$R/home/.local/share" "$R/home/.config" -type f ! -name 
 fresh "wrong model"; echo "ROG Ally" >"$R/sys/class/dmi/id/product_name"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched
 fresh "wrong system"; echo 'ID=arch' >"$R/etc/os-release"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched
 fresh "game running"; : >"$S/game"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched
-fresh "check"; run --check; ok "succeeds" eq $RC 0; ok "changes nothing" untouched; ok "lists all modules" eq "$(grep -c 'not installed' "$S/out")" 7
+fresh "check"; run --check; ok "succeeds" eq $RC 0; ok "changes nothing" untouched; ok "lists all modules" eq "$(grep -c 'not installed' "$S/out")" 8
 
 fresh "full install"; run; ok "succeeds" eq $RC 0; ok "write protection is on again" eq "$(cat "$S/ro")" enabled
 ok "never wrote to the read-only partition" test ! -e "$S/violations"
@@ -45,7 +46,7 @@ ok "controller moved to InputPlumber" eq "$(hhd controllers.handheld.controller_
 ok "vibration strength 7" eq "$(cat "$R/etc/ayaneo-haptics/level")" "4 7 34 0 100"
 ok "built-in pad stays hidden after sleep" grep -qs 'TEST=="/sys/fs/cgroup/system.slice/inputplumber.service".*MODE:="0000"' "$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"
 ok "fan curve on" eq "$(hhd tdp.qam.fan.mode)" manual_edge
-ok "update keep list is complete" eq "$(grep -c ^/etc "$R/etc/atomic-update.conf.d/ayaneo-2s.conf")" 14
+ok "update keep list is complete" eq "$(grep -c ^/etc "$R/etc/atomic-update.conf.d/ayaneo-2s.conf")" 17
 EC=$R/usr/lib/modules/$K/updates/ayaneo-2s/ayaneo-ec.ko
 ok "corrected battery driver built" grep -qs AYANEO2S "$EC"; ok "SteamOS' own driver file stays" test -e "$R/usr/lib/modules/$K/kernel/drivers/platform/x86/ayaneo-ec.ko.zst"
 ok "build folder is gone" test ! -e "$R/run/ayaneo-ec-build"; ok "asks for a restart" says "starts with the next restart"
@@ -57,6 +58,8 @@ LAST="third run"; run vibration; ok "keeps the chosen strength" eq "$(cat "$R/et
 run --vibration-strength 0 vibration; ok "0 means off" eq "$(cat "$R/etc/ayaneo-haptics/level")" "0 0 1 0 0"; run vibration; ok "off stays off" eq "$(cat "$R/etc/ayaneo-haptics/level")" "0 0 1 0 0"
 LAST="update of an older installation"; rm "$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"; run --check; ok "says that it is outdated" says "controller *outdated"
 run controller; ok "succeeds" eq $RC 0; ok "adds the rule" test -e "$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"; ok "controller did not restart" says "already active"
+echo 'ATTRS{phys}=="usb-0000:c4:00.3-4/input0", MODE:="0000"' >"$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"; run --check; ok "notices the first version of the rule" says "controller *outdated"
+run controller; ok "replaces it" grep -q 'DEVPATH=="\*/0000:c4:00.3/usb' "$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"
 LAST="check after a SteamOS update"; mv "$EC" "$S/ec"; run --check; ok "says that the driver is missing" says "charge *driver missing"
 mv "$S/ec" "$EC"; ok "chosen charge limit is kept" eq "$(cat "$R/etc/ayaneo-charge/limit")" 80
 echo tdp.amd_energy.gpu_freq.mode=manual >>"$S/hhd"
@@ -87,6 +90,19 @@ fresh "bad argument"; run nonsense; ok "refuses" eq $RC 2; ok "changes nothing" 
 fresh "fan helper"; P=$R/sys/class/hwmon/hwmon5; /bin/bash "$HERE/../src/fan-sleep.sh" before; ok "firmware during sleep" eq "$(cat "$P/pwm1_enable")" 2
 echo 160 >"$P/pwm1"; /bin/bash "$HERE/../src/fan-sleep.sh" after; ok "curve and speed return" eq "$(cat "$P/pwm1_enable") $(cat "$P/pwm1")" "1 77"
 echo 2 >"$P/pwm1_enable"; /bin/bash "$HERE/../src/fan-sleep.sh" before; /bin/bash "$HERE/../src/fan-sleep.sh" after; ok "leaves automatic mode alone" eq "$(cat "$P/pwm1_enable")" 2
+
+fresh "standby helper"; P=$R/sys/kernel/debug/dri/0/amdgpu_dm_disable_hpd; G=$HERE/../src/standby-guard.sh; FAKE=$W/aya/fake; mkdir -p "$FAKE" "$R/sys/class/drm/card0-DP-2" "$R/proc/7"
+/bin/bash "$G" before; ok "display detection off for sleep" eq "$(cat "$P")" 1; /bin/bash "$G" after; ok "on again after sleep" eq "$(cat "$P")" 0
+: >"$R/run/ayaneo-standby/hold"; /bin/bash "$G" before; /bin/bash "$G" after; ok "stays off while the guard holds it" eq "$(cat "$P")" 1
+/bin/bash "$G" release; ok "stopping the guard switches it on" eq "$(cat "$P")" 0
+# ps shows 30 waiting jobs until the switch is set. The third sleep ends the loop after one full pass.
+printf '#!/bin/bash\n[ "$(cat "%s")" = 1 ] || for i in {1..30}; do echo "D 7 kworker/13:1H+events_highpri"; done\necho "S 9 kworker/1:0H-events_highpri"\n' "$P" >"$FAKE/ps"
+printf '#!/bin/bash\necho "$1 $(cat "%s")" >>"%s/sleeps"; [ "$(wc -l <"%s/sleeps")" -lt 4 ]\n' "$P" "$S" "$S" >"$FAKE/sleep"; chmod +x "$FAKE/ps" "$FAKE/sleep"
+printf '[<0>] __mutex_lock+0x1/0x2\n[<0>] handle_hpd_rx_irq+0x1/0x2 [amdgpu]\n' >"$R/proc/7/stack"; echo "850.10 1 1 1/2 3" >"$R/proc/loadavg"
+watch() { rm -f "$S/sleeps"; echo 0 >"$P"; AYA_TEST_STEP=5 PATH="$FAKE:$PATH" /bin/bash "$G" watch >"$S/out" 2>&1; }
+echo disconnected >"$R/sys/class/drm/card0-DP-2/status"; watch; ok "pile-up: detection is off for the pause" eq "$(xargs <"$S/sleeps")" "5 0 5 1 600 1 5 0"; ok "says how many and where" says "^30 jobs.*__mutex_lock<handle_hpd_rx_irq"; ok "says that they are gone" says "^0 left"
+echo connected >"$R/sys/class/drm/card0-DP-2/status"; watch; ok "hands off with a screen plugged in" eq "$(xargs <"$S/sleeps")" "5 0 5 0 5 0 5 0"
+echo disconnected >"$R/sys/class/drm/card0-DP-2/status"; echo "3.10 1 1 1/2 3" >"$R/proc/loadavg"; watch; ok "hands off when nothing piles up" eq "$(xargs <"$S/sleeps")" "5 0 5 0 5 0 5 0"
 
 [ $BAD = 0 ] && echo "ALL OK" || echo "$BAD FAILED"
 exit $((BAD > 0))

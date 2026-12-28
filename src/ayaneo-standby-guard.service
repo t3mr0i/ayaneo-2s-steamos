@@ -1,0 +1,22 @@
+[Unit]
+Description=Stop false display events from piling up on the AYANEO 2S
+After=sys-kernel-debug.mount
+
+[Service]
+ExecStart=/bin/bash /etc/ayaneo-standby/guard.sh watch
+ExecStopPost=/bin/bash /etc/ayaneo-standby/guard.sh release
+Restart=on-failure
+RestartSec=30
+RuntimeDirectory=ayaneo-standby
+Nice=5
+# Root for the driver's switch in debugfs. CAP_SYS_ADMIN is only for reading what a waiting job waits for.
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_PTRACE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

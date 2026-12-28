@@ -1,0 +1,13 @@
+[Unit]
+Description=Skip waiting display events while the AYANEO 2S falls asleep
+Before=sleep.target
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash /etc/ayaneo-standby/guard.sh before
+ExecStop=/bin/bash /etc/ayaneo-standby/guard.sh after
+
+[Install]
+WantedBy=sleep.target
