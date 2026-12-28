@@ -140,7 +140,8 @@ It depends on your BIOS, which comes in two variants. `cat /sys/class/dmi/id/bio
   is lower, but the files differ in little more than the sleep setting ([details](docs/findings.md)).
 
 This device now runs 2.15. Linux finds the low-power sleep and AMD's power management device since then, and the modules kept
-working. **Sleep itself has not been tried with 2.15 yet, and neither has the battery drain.** In
+working. In a first sleep of two minutes on the charger, the chip spent 99 % of the time in its deepest sleep state and woke up
+normally. **How much battery a night costs has not been measured yet.** In
 [this Bazzite thread](https://github.com/ublue-os/bazzite/issues/5580) an owner with the same package reports working sleep.
 Flashing a BIOS can brick the device, and this project neither does it for you nor ships the files. With 2.16, shut the device
 down when you will not use it for a day or more.
@@ -160,14 +161,14 @@ BIOS 2.16 unless noted.
   ran before and after as intended.
 - **On BIOS 2.15:** after flashing, the same six modules were still active. 25 power limits between 4 and 30 W, up and down, set
   with `steamosctl`, all arrived in HHD. Two limits set in HHD arrived in SteamOS. A fixed GPU clock survived three changes of the
-  watts. All of this from the desktop, not in a game.
+  watts. All of this from the desktop, not in a game. One sleep of two minutes worked, with the power button, on the charger.
 - **`charge` so far:** the corrected driver builds on the device, and the service switched a simulated battery correctly there.
   It has not been installed yet. The owner of another 2S with BIOS 2.15
   [showed that pausing works](https://github.com/ublue-os/bazzite/issues/5506).
 - **In simulation only:** a first installation from scratch and `--uninstall`. `tests/run.sh` runs both against a fake
   device, including failed builds, a controller that does not come back and repeated runs. `tests/test_services.py` checks the
   two background services.
-- **Not confirmed yet:** the charge limit on the real battery, sleep with BIOS 2.15, the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
+- **Not confirmed yet:** the charge limit on the real battery, battery drain during sleep with BIOS 2.15, the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
   how the fan behaves during a long sleep, and the fan curve in a long game.
 
 Known gaps on this device: the motion sensor stays silent, and the vibration motor is only reachable as an Xbox-style

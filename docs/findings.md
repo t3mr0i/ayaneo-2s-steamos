@@ -172,7 +172,14 @@ With BIOS 2.16, until 28 December:
 With BIOS 2.15, since 28 December:
 
 - The kernel now reports "Low-power S0 idle used by default for system suspend", and `amd_pmc` is active. Boot order, graphics
-  memory and all modules were unchanged after flashing. Sleep itself and the battery drain have not been measured yet.
+  memory and all modules were unchanged after flashing.
+- First sleep, started with the power button, on the charger: 117.6 s, of which the hardware reports 116.4 s in its deepest state
+  (`/sys/power/suspend_stats/last_hw_sleep`). So falling asleep and waking took about a second together, not the 26 seconds seen on
+  the SuiPlay0X1. The controller was back within a second. With 2.16 the graphics driver had warned at each sleep that the BIOS is
+  not set up for it. That warning is gone.
+- Three seconds after waking, the power button was reported again and the device slept for another 1.5 seconds. Whether that was a
+  second press by hand is open.
+- The battery drain has not been measured yet.
 
 About the two versions:
 
