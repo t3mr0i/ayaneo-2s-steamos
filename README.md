@@ -151,10 +151,10 @@ sleep. Waking up takes about half a second. In
 **Falling asleep is the weak spot.** Usually it takes 0.2 seconds, but several times it took 30 to 120 seconds with a black screen,
 the fan on and no reaction to the power button. Once the device was switched off by force during that. It looks like false
 events from the USB-C display connection: with no charger or USB device in the log, up to a thousand of them waited in the graphics driver, which
-works through all of them before it sleeps ([details](docs/findings.md#falling-asleep-slowly)). `standby` tells the driver to skip
-them while it falls asleep, and pauses the display detection for ten minutes when more than 20 pile up. If you plug in a screen
-during such a pause, it stays dark. Unplug it and plug it in again later, or let the device sleep once.
-`journalctl -u ayaneo-standby-guard` shows each time this happened.
+works through all of them before it sleeps ([details](docs/findings.md#falling-asleep-slowly)). With `standby`, the driver ignores
+these events as long as no screen is connected. When you plug in a charger, a dock or a USB device, it looks for a screen for 20 seconds.
+A bare adapter cable may go unnoticed. Then let the device sleep once with the screen connected. None of this has been
+tried with a real screen yet. `journalctl -u ayaneo-standby-guard` shows how many false events came in and at which port.
 
 Flashing a BIOS can brick the device, and this project neither does it for you nor ships the files. With 2.16, shut the device
 down when you will not use it for a day or more.
@@ -183,8 +183,8 @@ BIOS 2.16 unless noted.
 - **In simulation only:** a first installation from scratch and `--uninstall`. `tests/run.sh` runs both against a fake
   device, including failed builds, a controller that does not come back and repeated runs. `tests/test_services.py` checks the
   background services of `tdp` and `charge`.
-- **`standby` so far:** two sleeps in a running game with the driver's switch on took 0.2 seconds each to fall asleep, but nothing had
-  piled up at that time. The proof with a real pile-up is missing.
+- **`standby` so far:** its first version caught a real pile-up of 300 jobs on the idle desktop. The driver's switch stopped it from growing, but
+  the waiting jobs still took their time. The current version keeps the switch on from the start and has not run on the device yet.
 - **Not confirmed yet:** whether the extra Xbox controller stays away after every sleep (the first version of the rule failed in some, the
   corrected one hits the right device in a dry run), how the vibration feels in a game at the new default, the charge limit on the real battery, battery drain over a whole night, the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
   how the fan behaves during a long sleep, and the fan curve in a long game.

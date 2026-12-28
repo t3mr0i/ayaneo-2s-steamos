@@ -98,14 +98,27 @@ fresh "standby helper"; P=$R/sys/kernel/debug/dri/0/amdgpu_dm_disable_hpd; G=$HE
 /bin/bash "$G" before; ok "display detection off for sleep" eq "$(cat "$P")" 1; /bin/bash "$G" after; ok "on again after sleep" eq "$(cat "$P")" 0
 : >"$R/run/ayaneo-standby/hold"; /bin/bash "$G" before; /bin/bash "$G" after; ok "stays off while the guard holds it" eq "$(cat "$P")" 1
 /bin/bash "$G" release; ok "stopping the guard switches it on" eq "$(cat "$P")" 0
-# ps shows 30 waiting jobs until the switch is set. The third sleep ends the loop after one full pass.
-printf '#!/bin/bash\n[ "$(cat "%s")" = 1 ] || for i in {1..30}; do echo "D 7 kworker/13:1H+events_highpri"; done\necho "S 9 kworker/1:0H-events_highpri"\n' "$P" >"$FAKE/ps"
-printf '#!/bin/bash\necho "$1 $(cat "%s")" >>"%s/sleeps"; [ "$(wc -l <"%s/sleeps")" -lt 4 ]\n' "$P" "$S" "$S" >"$FAKE/sleep"; chmod +x "$FAKE/ps" "$FAKE/sleep"
-printf '[<0>] __mutex_lock+0x1/0x2\n[<0>] handle_hpd_rx_irq+0x1/0x2 [amdgpu]\n' >"$R/proc/7/stack"; echo "850.10 1 1 1/2 3" >"$R/proc/loadavg"
-watch() { rm -f "$S/sleeps"; echo 0 >"$P"; AYA_TEST_STEP=5 PATH="$FAKE:$PATH" /bin/bash "$G" watch >"$S/out" 2>&1; }
-echo disconnected >"$R/sys/class/drm/card0-DP-2/status"; watch; ok "pile-up: detection is off for the pause" eq "$(xargs <"$S/sleeps")" "5 0 5 1 600 1 5 0"; ok "says how many and where" says "^30 jobs.*__mutex_lock<handle_hpd_rx_irq"; ok "says that they are gone" says "^0 left"
-echo connected >"$R/sys/class/drm/card0-DP-2/status"; watch; ok "hands off with a screen plugged in" eq "$(xargs <"$S/sleeps")" "5 0 5 0 5 0 5 0"
-echo disconnected >"$R/sys/class/drm/card0-DP-2/status"; echo "3.10 1 1 1/2 3" >"$R/proc/loadavg"; watch; ok "hands off when nothing piles up" eq "$(xargs <"$S/sleeps")" "5 0 5 0 5 0 5 0"
+# The fake sleep notes the switch each time, runs the next line of the script "steps" and ends the loop when none is left.
+cat >"$FAKE/sleep" <<'X'
+#!/bin/bash
+S=$AYA_TEST_ROOT/state; echo "$1:$(cat "$AYA_TEST_ROOT/sys/kernel/debug/dri/0/amdgpu_dm_disable_hpd")" >>"$S/sleeps"
+[ -s "$S/steps" ] || exit 1
+l=$(head -1 "$S/steps"); sed -i.x 1d "$S/steps"; cd "$AYA_TEST_ROOT" && eval "$l"; exit 0
+X
+printf '#!/bin/bash\necho "S kworker/1:0H-events_highpri"\n' >"$FAKE/ps"; chmod +x "$FAKE/ps" "$FAKE/sleep"
+watch() { rm -f "$S/sleeps"; echo 0 >"$P"; printf '%s\n' "$@" >"$S/steps"; AYA_TEST_STEP=5 PATH="$FAKE:$PATH" /bin/bash "$G" watch >"$S/out" 2>&1; }
+DP=sys/class/drm/card0-DP-2/status USB=sys/bus/usb/devices; echo disconnected >"$R/$DP"; mkdir -p "$R/$USB/1-4" "$R/$USB/1-2" "$R/sys/class/power_supply/ACAD" "$R/sys/kernel/debug/dri/0/DP-2"
+echo fixed >"$R/$USB/1-4/removable"; echo 0 >"$R/sys/class/power_supply/ACAD/online"; T2=sys/kernel/debug/dri/0/DP-2/trigger_hotplug; : >"$R/$T2"
+watch : :; ok "nothing plugged in: events are ignored" eq "$(xargs <"$S/sleeps")" "5:1 5:1 5:1"
+watch "rm $USB/1-4/removable" "echo fixed >$USB/1-4/removable" :; ok "the built-in pad coming back changes nothing" eq "$(xargs <"$S/sleeps")" "5:1 5:1 5:1 5:1"
+watch "echo 1 >sys/class/power_supply/ACAD/online" : "echo connected >$DP" : "echo disconnected >$DP; echo 0 >sys/class/power_supply/ACAD/online" :
+ok "charger with a screen: listens until the screen is gone" eq "$(xargs <"$S/sleeps")" "5:1 5:0 10:0 5:0 5:0 5:1 5:1"; ok "asks the ports" eq "$(cat "$R/$T2")" 1
+watch "echo removable >$USB/1-2/removable" : : :; ok "USB stick without a screen: looks once" eq "$(xargs <"$S/sleeps")" "5:1 5:0 10:0 5:0 5:1"
+echo connected >"$R/$DP"; watch :; ok "screen at start: listens" eq "$(xargs <"$S/sleeps")" "5:0 5:0"; echo disconnected >"$R/$DP"
+E=$R/sys/kernel/tracing/instances/ayaneo-display; mkdir -p "$E/events/amdgpu/amdgpu_iv"
+for i in {1..30}; do echo " <idle>-0 [013] d.h1. 12.3: amdgpu_iv: ih:0 client_id:4 src_id:9 ring:0 vmid:0 timestamp: 5 pasid:0 src_data: 00000007 00000000 00000000 00000000"; done >"$E/trace"
+watch : : : : : : : : : : : :; ok "names the port in the log" says "^30 display events in a minute: port 2 signal 30, 0 jobs waiting"; ok "counts from zero again" test ! -s "$E/trace"
+ok "records only display events" eq "$(cat "$E/events/amdgpu/amdgpu_iv/filter")" "client_id == 4 && src_id == 9"
 
 [ $BAD = 0 ] && echo "ALL OK" || echo "$BAD FAILED"
 exit $((BAD > 0))

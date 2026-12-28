@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Falling asleep. The USB-C display connection sometimes reports events with nothing plugged in. The graphics driver queues
-# them all and works through them before it sleeps, which took one to two minutes with a black screen.
+# them all and works through them before it sleeps, which took one to two minutes with a black screen. The guard lets it ignore them.
 standby_about() { echo "falls asleep at once, even after false display events"; }
 standby_check() { grep -qsw amdgpu "$T/proc/modules" || die "the graphics driver amdgpu is not loaded"; }
 standby_state() {

@@ -253,9 +253,14 @@ Before sleep, `amdgpu_dm_irq_suspend` waits for every one of them. 71 seconds fo
 During the slow sleeps the driver also logged "Alt mode has timed out after 558 ms", which it does when a USB-C port reports a screen
 that never answers. KDE's log shows hotplug events on `DP-2` at 21:38 and from 21:54 to 21:56. The log shows no charger and no USB device at that time.
 
-Not known: which event it is exactly, and why the port reports it only at times. `standby-guard.sh` writes to the journal what a
-waiting job waits for and whether the driver's switch `amdgpu_dm_disable_hpd` clears the pile. With the switch on, these jobs return
-before they take the lock.
+Caught in the act on 29 December, 00:45:51, on the idle desktop: 300 waiting jobs, probably within ten seconds. Three minutes earlier
+there were none. One of them waited in `handle_hpd_rx_irq`, the handler for short signals from a connected screen. The guard set the driver's switch
+`amdgpu_dm_disable_hpd`. Five seconds later 222 were left, so each job takes about 64 ms. The switch is checked before the lock, so
+it only helps against new events. Jobs that already wait for the lock run in full. A pile of 1000 therefore blocks sleep for over a
+minute, whatever is done at that point. That is why the switch now stays on while no screen is connected.
+
+Not known: at which port the events arise, and why only at times. It could also be the built-in screen, which uses the same handler.
+`standby-guard.sh` records every display event with the kernel's trace point `amdgpu_iv` and writes the count for each port to the journal.
 
 ## Motion sensor
 
