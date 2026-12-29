@@ -19,13 +19,12 @@ The name in brackets is the module, which you can install or remove on its own.
 | Battery (`charge`) | Always charges to 100 % | Charge limit in Steam's settings, for example 80 %. New, not run on the real battery yet |
 | Lights (`leds`) | Joystick rings glow while the device sleeps, and change color with the charger | Off for sleep, and back to your color after plugging. New, nobody has watched it yet |
 | Sleep (`standby`) | Falling asleep sometimes takes one to two minutes with a black screen | About 0.2 seconds in the sleeps measured so far |
-| Motion control (`sensor`) | SteamOS can pick the wrong driver for the sensor, then it answers only zeros. And its numbers are too small for Steam | Finds the right driver, also for the other sensor in the SuiPlay0X1, and sends the numbers of a Steam Deck. New, not run on a real sensor yet |
+| Motion control (`sensor`) | SteamOS can pick the wrong driver for the sensor, then it answers only zeros. And its numbers are too small for Steam | Finds the right driver, also for the other sensor in the SuiPlay0X1, and sends the numbers of a Steam Deck. The sensor of the SuiPlay0X1 answers. New, not tried in a game yet |
 | Smooth picture (`display`) | 60 Hz only, so a game with 50 frames stutters | 48 to 60 Hz, switched by Steam's frame limit. New, not seen on the real screen yet |
 | Wired headphones (`headphones`) | SteamOS turns the volume of the wrong jack, so they are almost silent | Should be normal. New, nobody has listened yet |
 
-**Status, December 2026:** version 2 was installed on one real device on 29 December, as an update from version 1, and all ten modules reported success.
-Added since then and so far only run on a simulated device: the start guard, motion control, the extra buttons, the light color after plugging, and the double-tap
-start. "New" in the table means that nobody has confirmed the effect on a real device yet.
+**Status, December 2026:** version 2 runs on one real device since 29 December, installed as an update from version 1. After a full restart all ten modules
+are in order and `./ayaneo-doctor` finds no problem. "New" in the table means that nobody has confirmed the effect on a real device yet.
 
 Not tried yet: a first installation on a fresh device, a real SteamOS update, and any device sold as an AYANEO 2S. The one it ran on is a **SuiPlay0X1 with the BIOS of the AYANEO 2S**, nearly
 the same hardware. [This list](#what-was-tested) has the details. This is not an official AYANEO package.
@@ -187,18 +186,18 @@ Send the [report](#something-does-not-work), it names these parts. There are 2S 
 
 | | On the device | Not tested on the device |
 |---|---|---|
-| Whole script | Update from version 1 to version 2, all ten modules | First installation on a fresh device, SteamOS update, going back, the windows of the double-tap start (looked at, not used) |
-| Start guard | Its commands, without a restart | A real crash |
+| Whole script | Update from version 1 to version 2 and to a newer version 2, all ten modules, then a full restart | First installation on a fresh device, SteamOS update, going back, the windows of the double-tap start (looked at, not used) |
+| Start guard | Recognises a good start | A real crash |
 | `controller` | In use | The four extra buttons. Those of the SuiPlay0X1 send other keys. The table for them is from Handheld Daemon |
-| `tdp` | The new service: at a limit of 8 W the chip took 9 W under full load. Before that 25 values from 4 to 30 W with the same command, sent by HHD | |
+| `tdp` | The new service: at a limit of 8 W the chip took 9 to 10 W under full load, also after a restart. Before that 25 values from 4 to 30 W with the same command, sent by HHD | |
 | `vibration` | In use, strength chosen by hand | |
 | `fan` | The curve, measured. The new service runs the fan, and in a trial with a fake fan it gave way after a crash and a hang | |
 | `charge` | The driver runs | Pausing the real battery. [Another owner](https://github.com/ublue-os/bazzite/issues/5506) showed that it works |
 | `leds` | The driver runs, setting kept after a restart | Nobody has watched the lights during sleep or after plugging |
 | `standby` | Seven sleeps of up to 16 hours, in games too, all with the version before the last change | An external screen. The last change has searched for a screen several times with none connected, but not slept yet |
-| `sensor` | The driver for the SuiPlay0X1 builds for this kernel | Values from a real sensor, of either device, and the directions in a game |
+| `sensor` | The sensor of the SuiPlay0X1 delivers values, and Steam gets 1 g as 16064, where a Steam Deck has 16384. Lying flat, the direction is right | The other directions, a game, and the sensor of a real 2S |
 | `display` | The script loads, the rates add up | Whether 48 Hz flickers |
-| `headphones` | The mix-up is visible in the sound driver. [Nobara](https://github.com/Nobara-Project/rpm-sources/blob/HEAD/baseos/kernel/mainline/6.16/ayaneo-headset-fix.patch) corrects the same chip | The correction. Nobody has listened yet |
+| `headphones` | The mix-up is visible in the sound driver. [Nobara](https://github.com/Nobara-Project/rpm-sources/blob/HEAD/baseos/kernel/mainline/6.16/ayaneo-headset-fix.patch) corrects the same chip. After a restart, headphones and speakers have separate volumes | Nobody has listened yet |
 | Drivers | Built on the device and loaded from `/home` | |
 
 `tests/run.sh` runs the installer against a simulated device with more than 300 checks, for example failed builds, downloads that break off, an

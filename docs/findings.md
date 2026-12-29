@@ -361,7 +361,8 @@ both of SteamOS' drivers for that name read chip id 0 and then only zeros. Until
   read 0 without any error.
 
 `src/drivers/ayaneo-bmi323.c` connects the name `BMI0160` with the driver Linux already has for the chip. It asks for the chip id first and leaves every other chip alone.
-It is compiled for SteamOS' kernel and tested against a fake chip. A real sensor has not answered it yet.
+On 29 December the sensor answered for the first time: lying flat with the screen up, it reports -4010 on the z axis at 4096 per g, so 0.98 g, and next to nothing when
+turning is measured. It still works after a full restart.
 
 On a 2S the order matters. InputPlumber's profile looks for a BMI260, but both drivers claim the name, and the one for
 the BMI160 only logs a warning if it finds another chip. Then all values stay 0. So `sensor` first tries the driver for the BMI260 alone, then the one for the BMI323, and
@@ -370,16 +371,18 @@ switches the sensor off only if neither gets anything.
 **Too small numbers.** A Steam Deck reports 16384 for 1 g and 16.4 for one degree a second. InputPlumber 0.78 writes m/s² and 12 times the degrees a second into the
 same fields, so gravity arrives as 10 and turns are a quarter too slow. Versions from 0.82 convert. Until SteamOS has one, `src/haptics.c` corrects the
 factor that InputPlumber asks libiio for. With a newer version nobody asks, so nothing is converted twice.
+Read from the report to Steam on 29 December, device lying flat: 16064 for gravity, 588 reports and 174 new values a second.
 
 **Directions.** The matrix in 0.78 for the 2S agrees with Handheld Daemon's table and with InputPlumber 0.86. Versions 0.82 to 0.84 had another one, which
 0.85 took back. So it stays as it is. Both firmwares give the sensor the same mounting matrix, but nobody has tilted a device yet. To check:
-lying flat with the screen up, `in_accel_z_raw` has to be negative. With the upper edge raised, `in_accel_x_raw` has to be negative.
+lying flat with the screen up, `in_accel_z_raw` has to be negative, and it is. With the upper edge raised, `in_accel_x_raw` has to be negative.
 
 **What asking costs.** InputPlumber 0.78 asks for each of the six values 400 times a second. Measured with the wrong driver on the idle desktop, on battery: about 4800 interrupts
 a second from the sensor's I2C bus, all on processor 3, 9 % of one core for InputPlumber, 6.0 W for the whole device. Without
 both drivers the interrupts went to 0 and InputPlumber to 2.8 %. The idle desktop then drew 5.3 W (median of 40
 seconds) instead of 5.9 to 6.1 W the evening before. Not a strict comparison: the brightness was not written down the first time. The new driver fetches all
-values in one transfer and keeps the answer for 4 ms, so it should need 250 transfers a second at most. Not measured yet.
+values in one transfer and keeps the answer for 4 ms, so it needs 250 transfers a second at most. The bus still
+raises about 3200 interrupts a second, because it reports each transfer in several pieces, and InputPlumber takes 7 % of a core. That is the price of motion control.
 
 ## Memory errors
 
