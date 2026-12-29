@@ -64,7 +64,14 @@ The second won. What would have ruled it out: a driver that does not run when lo
 The installer checks the watts on every device and goes back if they do not arrive.
 
 **The command.** The firmware function is `\_SB.ALIB` with function 0x0c and four values: lasting, 10 second and short peak power, and the
-skin temperature limit in watts. `src/tdp.py` builds the same bytes as HHD 4.1.12. Compared with HHD's own log for 8, 10, 12, 15 and 30 W.
+skin temperature limit in watts. `src/tdp.py` builds the same bytes as HHD 4.1.12 at 30 W, compared with HHD's own log. Below that it differs in one value: HHD allows 2 W
+more for the 10 second average. In a game on 29 December with a limit of 11 W the chip took 13 W for more than three minutes that way, and only then came down. Valve's
+[steamos-manager](https://github.com/evlaV/steamos-manager/blob/HEAD/steamos-manager/src/power.rs) writes the same number to both limits on a Steam Deck, so here the 10 second value is the limit itself now.
+The short peak stays, because it takes the edge off sudden load. Not measured yet.
+
+**Where the battery goes in a game.** One game on 29 December, chip and whole device: 30.6 and 47.4 W at 30 W, 13.0 and 22.3 W at 11 W,
+9.0 and 16.2 W at 9 W (only 16 seconds, the graphics chip stood at its lowest clock). So with a low limit 7 to 9 W go to the
+screen, memory, SSD, wireless, fan and losses, and at 30 W about 17 W, because the memory works harder and the losses grow with the current.
 
 **Building the drivers.** `pacman --root` fills a folder with compiler and headers, `bwrap` builds in it without network. On the device: 28 seconds
 to load and unpack, one second per driver. The results have the same `srcversion` as the drivers built by DKMS. The headers for a kernel that is
@@ -357,7 +364,7 @@ for its jobs there too.
 **Which one it is.** The firmware of the 2S calls it BMI0160. In a 2S that is a BMI260. The tested device is a SuiPlay0X1 with the firmware of the 2S, and there
 both of SteamOS' drivers for that name read chip id 0 and then only zeros. Until 29 December this page called the sensor broken. That was wrong:
 
-- The SuiPlay0X1's own firmware 2.19 announces the sensor as `BOSC0200`. Linux' driver for the BMI323 has that name in its list. The 2S firmware 2.15 and 2.19 announce `BMI0160`.
+- The SuiPlay0X1's own firmware 2.19 announces the sensor as `BOSC0200`. Linux' driver for the BMI323 has that name in its list. The 2S firmware 2.15 and 2.16 announce `BMI0160`.
 - A BMI323 puts two empty bytes in front of every answer on this bus. Drivers that do not expect them take the empty bytes for the chip id and the values, so they
   read 0 without any error.
 

@@ -7,7 +7,7 @@
 - Leaves the system partition alone. Drivers live in `/home/.ayaneo-2s` and are built again by themselves after a SteamOS update, also only simulated so far.
 - Own services for watts and fan. The installer checks that the chip obeys, and the firmware has the fan back within seconds if the service fails.
 - New: `display` (48 to 60 Hz), `headphones` (volume at the jack), `ayaneo-doctor`.
-- `slider` is now part of `tdp`.
+- `slider` is now part of `tdp`. A limit below 30 W holds from the first second, as on a Steam Deck. Handheld Daemon allowed 2 W more for the first minutes.
 - `sensor` tries the right driver first, so it no longer switches off a working sensor. It also brings a driver for the BMI323, the sensor of a SuiPlay0X1 with the
   BIOS of the 2S. Before, such a sensor was taken for a broken one.
 - Motion control sends the numbers of a Steam Deck. InputPlumber 0.78 sent gravity as 10 instead of 16384, and turns a quarter too slow.

@@ -88,15 +88,15 @@ for value in (101, -2):
 # --- power limit ---
 tdp = load("tdp")
 CALL = tmp.name + "/proc/acpi/call"
-# What Handheld Daemon 4.1.12 sent on a 2S for the same watts, taken from its log
-for watt, data in ((30, "b16000628a0000007007d00002e307500000530750000"), (15, "b160006204e000007684200002e983a000005983a0000"), (12, "b160006803e000007b03600002ee02e000005e02e0000"),
-                   (10, "b160006c832000007e02e00002e102700000510270000"), (8, "b1600061027000007102700002e401f000005401f0000")):
+# What Handheld Daemon 4.1.12 sent on a 2S for the same watts, taken from its log. Below 30 W its second value was 2 W higher
+for watt, data in ((30, "b16000628a0000007007d00002e307500000530750000"), (15, "b160006204e000007983a00002e983a000005983a0000"), (12, "b160006803e000007e02e00002ee02e000005e02e0000"),
+                   (10, "b160006c832000007102700002e102700000510270000"), (8, "b1600061027000007401f00002e401f000005401f0000")):
     ok(f"{watt} W: the same bytes", tdp.command(watt), "\\_SB.ALIB 0x0c " + data)
 ok("limits at 30 W", tdp.limits(30), (30, 32, 41))
 for watt in range(4, 31):
     lasting, slow, fast = tdp.limits(watt)
-    if not (lasting == watt and lasting <= slow <= fast <= 41 and fast == int(watt * (41 / 30))):
-        ok(f"limits at {watt} W", tdp.limits(watt), "lasting <= slow <= fast <= 41")
+    if not (lasting == watt and slow == (watt if watt < 30 else 32) and slow <= fast <= 41 and fast == int(watt * (41 / 30))):
+        ok(f"limits at {watt} W", tdp.limits(watt), "lasting == slow <= fast <= 41")
 
 write(CALL, "0x0"), write(tmp.name + "/run/ayaneo-tdp/x", "")
 

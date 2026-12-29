@@ -27,9 +27,9 @@ SETTLE = 4  # seconds after waking up or changing the power source before the li
 
 
 def limits(watt):
-    """(lasting, 10 second, short peak) in watts. At 30 W that is 30, 32 and 41 W, the values of Handheld Daemon."""
-    fast = watt * 41 // 30
-    return watt, min(watt + 2, fast), fast
+    """(lasting, 10 second, short peak) in watts. At 30 W, so without a limit in Steam, that is 30, 32 and 41 W, the values of Handheld Daemon.
+    Below, the 10 second value is the limit itself, as on a Steam Deck. With 2 W more the chip took them for three minutes after every change."""
+    return watt, watt if watt < MAX else watt + 2, watt * 41 // 30
 
 
 def command(watt):
