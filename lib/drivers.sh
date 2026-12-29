@@ -71,7 +71,11 @@ driver_source() { # NAME FOLDER
     ayaneo-ec) cp "$HERE/src/drivers/ayaneo-ec.c" "$2/" && patch -s -p4 -d "$2" <"$HERE/src/ayaneo-ec-2s.patch" ;;
   esac || die "no source for the driver $1"
 }
-driver_fits() { [ "$(modinfo -F vermagic "$1" 2>/dev/null | cut -d' ' -f1)" = "$KVER" ]; }   # a power cut can leave half a file
+driver_built() { [ "$(modinfo -F vermagic "$1" 2>/dev/null | cut -d' ' -f1)" = "$KVER" ]; }   # a power cut can leave half a file
+driver_fits() { # FILE: also not from an older source
+  local v; v=$(sed -n 's/^MODULE_VERSION("\(.*\)").*/\1/p' "$HERE/src/drivers/$(basename "$1" .ko).c" 2>/dev/null)
+  driver_built "$1" && { [ -z "$v" ] || [ "$(modinfo -F version "$1")" = "$v" ]; }
+}
 # driver NAME: builds it for the running kernel if that has not happened yet, and has it loaded at every start.
 driver() {
   local w=$T$BASE/build/src/$1

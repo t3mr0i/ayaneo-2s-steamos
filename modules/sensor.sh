@@ -17,7 +17,7 @@ sensor_kind() { # what an earlier run found out. "old": version 2.0.0 did not kn
 sensor_state() {
   case $(sensor_kind) in
     bmi260 | none) echo installed ;;
-    bmi323) if ! driver_fits "$T$DRV/ayaneo-bmi323.ko"; then echo "driver missing"; elif grep -qsx ayaneo-bmi323 "$T$BASE/wanted"; then echo installed; else echo outdated; fi ;;
+    bmi323) if ! driver_built "$T$DRV/ayaneo-bmi323.ko"; then echo "driver missing"; elif grep -qsx ayaneo-bmi323 "$T$BASE/wanted" && driver_fits "$T$DRV/ayaneo-bmi323.ko"; then echo installed; else echo outdated; fi ;;
     old) echo outdated ;;
     new) if sensor_silent; then echo "not installed"; else echo "not needed"; fi ;;
   esac
@@ -33,7 +33,7 @@ sensor_to_steam() {
   vibration_loaded || info "install the module vibration as well, it also brings motion to the scale of a Steam Deck"
 }
 sensor_install() {
-  local kind; kind=$(sensor_kind)
+  local kind old=; kind=$(sensor_kind)
   case $kind in
     bmi260) info "works, with the driver for the BMI260"; return 0 ;;
     none) info "stays off, it answered none of the known drivers. To look again: --uninstall sensor, restart, install"; return 0 ;;
@@ -45,10 +45,12 @@ sensor_install() {
       fi ;;
   esac
   modprobe -r bmi160_i2c bmi270_i2c
+  ! driver_loaded ayaneo-bmi323 || driver_fits "$T$DRV/ayaneo-bmi323.ko" || old=1   # stays loaded, taking a driver out can crash the kernel
   driver ayaneo-bmi323; driver_load ayaneo-bmi323 || exit 1
   if wait_for 5 sensor_works; then
     sensor_note "the motion sensor is a BMI323. ayaneo-drivers.service loads the driver for it" bmi160_i2c bmi270_i2c
     info "the motion sensor works, with the driver for the BMI323"; sensor_to_steam
+    [ -z "$old" ] || info "its new driver starts with the next restart"
   else
     driver_forget ayaneo-bmi323
     sensor_note "the motion sensor answers none of the known drivers. Without one nothing keeps asking it" bmi160_i2c bmi270_i2c

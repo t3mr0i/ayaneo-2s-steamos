@@ -19,6 +19,7 @@ typedef long long ktime_t;
 #define MODULE_DESCRIPTION(a)
 #define MODULE_AUTHOR(a)
 #define MODULE_LICENSE(a)
+#define MODULE_VERSION(a)
 #define MODULE_IMPORT_NS(a)
 #define dev_err_probe(dev, err, ...) ((void)(dev), (int)(err))
 struct device { int x; };
@@ -32,7 +33,7 @@ enum { REGMAP_ENDIAN_LITTLE = 2 };
 struct regmap_bus { int (*read)(void *, const void *, size_t, void *, size_t); int (*write)(void *, const void *, size_t); };
 struct regmap_config { int reg_bits, val_bits, max_register, val_format_endian; };
 
-int g_asked, g_written, g_core, g_broken, g_us;
+int g_asked, g_written, g_core, g_broken, g_failed, g_us;   /* g_broken: that many transfers fail */
 u16 g_regs[128];
 static struct i2c_adapter adapter;
 static struct i2c_client client = { .addr = 0x68, .adapter = &adapter };
@@ -41,10 +42,11 @@ static void *bus_context;
 
 static inline ktime_t ktime_get(void) { return g_us * 1000LL; }
 static inline ktime_t ktime_add_us(ktime_t t, long us) { return t + us * 1000; }
+static inline void usleep_range(int from, int to) { g_us += to; }
 static inline int ktime_after(ktime_t a, ktime_t b) { return a > b; }
 static inline void *devm_kzalloc(struct device *dev, size_t size, int flags) { return calloc(1, size); }
 static int i2c_transfer(struct i2c_adapter *a, struct i2c_msg *m, int n) {
-    if (g_broken) return -121;
+    if (g_broken) { g_broken--; g_failed++; return -121; }
     if (n != 2 || m[0].len != 1 || m[0].flags & I2C_M_RD || !(m[1].flags & I2C_M_RD)) return -22;
     g_asked++;
     for (int i = 0; i < m[1].len; i++) m[1].buf[i] = i < 2 ? 0 : ((u8 *)g_regs)[(m[0].buf[0] * 2 + i - 2) % 256];

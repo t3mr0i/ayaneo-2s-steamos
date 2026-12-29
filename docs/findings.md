@@ -220,7 +220,9 @@ restart. On the SLIDE the same driver delays sleep by 15 to 30 seconds because o
 does not run.
 
 When a charger comes or goes, the firmware paints the rings in its own color, says [TiPSilva](https://github.com/TiPSilva/ayaneo-leds), who has a 2S with BIOS 2.15 and Linux 7.2 and
-sets the color again two seconds later. `ayaneo-lights.service` does the same by writing the brightness once more, which makes the driver send everything again.
+sets the color again two seconds later. The first version of `ayaneo-lights.service` did the same. The result was a device that gave no sign of charging, because the owner had the rings
+switched off. So since 29 December `src/lights.py` shows the battery in the rings while it charges. It runs only while a charger is connected and writes once for every percent. The driver takes one
+color for both rings. The rings have four zones each, so a gauge that fills up would be possible with a driver that can address them, like the one of TiPSilva.
 
 ## Fan
 
@@ -371,6 +373,10 @@ both of SteamOS' drivers for that name read chip id 0 and then only zeros. Until
 `src/drivers/ayaneo-bmi323.c` connects the name `BMI0160` with the driver Linux already has for the chip. It asks for the chip id first and leaves every other chip alone.
 On 29 December the sensor answered for the first time: lying flat with the screen up, it reports -4010 on the z axis at 4096 per g, so 0.98 g, and next to nothing when
 turning is measured. It still works after a full restart.
+
+**One lost transfer.** 75 seconds after a wake-up on 29 December the kernel logged `i2c_designware AMDI0010:03: spurious STOP detected`, and in the same millisecond InputPlumber
+`Failed running device iio://iio:device0: EINVAL`. It does not try again, so Steam got no motion until the next restart, while the sensor itself went on without an error in 5.6 million
+reads. Since then the driver repeats a failed transfer up to two times.
 
 On a 2S the order matters. InputPlumber's profile looks for a BMI260, but both drivers claim the name, and the one for
 the BMI160 only logs a warning if it finds another chip. Then all values stay 0. So `sensor` first tries the driver for the BMI260 alone, then the one for the BMI323, and

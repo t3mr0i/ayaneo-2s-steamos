@@ -13,6 +13,7 @@
  */
 
 #include <linux/acpi.h>
+#include <linux/delay.h>
 #include <linux/i2c.h>
 #include <linux/ktime.h>
 #include <linux/module.h>
@@ -27,6 +28,7 @@
 #define REG_MAX		0x7f
 #define LONGEST		2048	/* the chip's whole buffer */
 #define HOLD_US		4000
+#define TRIES		3
 
 int bmi323_core_probe(struct device *dev);	/* its header is not among the installed kernel headers */
 
@@ -37,17 +39,26 @@ struct aya_imu {
 	u8 answer[DUMMY + LONGEST];
 };
 
+/*
+ * Sometimes a single transfer fails, seen shortly after sleep as "lost arbitration" and "spurious STOP detected". InputPlumber
+ * gives up on a sensor after one error, and motion control is gone until the next restart. So this asks again. The chip's buffer
+ * is the exception, because what was read from it is gone.
+ */
 static int aya_imu_ask(struct aya_imu *imu, u8 reg, void *to, size_t size)
 {
 	struct i2c_msg msgs[2] = {
 		{ .addr = imu->i2c->addr, .flags = imu->i2c->flags, .len = 1, .buf = &reg },
 		{ .addr = imu->i2c->addr, .flags = imu->i2c->flags | I2C_M_RD, .len = DUMMY + size, .buf = imu->answer },
 	};
+	int tries = size > sizeof(imu->values) ? 1 : TRIES;
 
 	if (size > LONGEST)
 		return -EINVAL;
-	if (i2c_transfer(imu->i2c->adapter, msgs, ARRAY_SIZE(msgs)) != ARRAY_SIZE(msgs))
-		return -EIO;
+	while (i2c_transfer(imu->i2c->adapter, msgs, ARRAY_SIZE(msgs)) != ARRAY_SIZE(msgs)) {
+		if (!--tries)
+			return -EIO;
+		usleep_range(500, 1000);
+	}
 	memcpy(to, imu->answer + DUMMY, size);
 	return 0;
 }
@@ -141,4 +152,5 @@ module_i2c_driver(aya_imu_driver);
 MODULE_DESCRIPTION("Bosch BMI323 motion sensor behind the firmware of the AYANEO 2S");
 MODULE_AUTHOR("ayaneo-2s-steamos");
 MODULE_LICENSE("GPL");
+MODULE_VERSION("2");	/* a new number has it built again where an older one is installed */
 MODULE_IMPORT_NS("IIO_BMI323");
