@@ -17,7 +17,7 @@ the real battery yet, and `standby` and `sensor` are new and have passed only a 
 | `leds` | Joystick rings glow while the device sleeps | The driver switches them off for sleep |
 | `fan` | 2540 rpm after a minute of full load at 15 W | 1500 rpm, 2 °C warmer, see [Fan](#fan) |
 | `charge` | The battery always charges to 100 % | Charge limit in Steam's settings, for example 80 %. **New, not run on the real battery yet**, see [Charge limit](#charge-limit) |
-| `standby` | Falling asleep sometimes takes one to two minutes with a black screen | It takes 0.2 seconds, even while false display events keep coming in. **New, two sleeps so far**, see [Sleep](#sleep) |
+| `standby` | Falling asleep sometimes takes one to two minutes with a black screen | It takes 0.2 seconds, even while false display events keep coming in. **New, five sleeps so far**, see [Sleep](#sleep) |
 | `sensor` | A silent motion sensor is asked thousands of times a second, which keeps 9 % of a processor core busy | Its driver stays away. The controller service went from 9 to 3 %. Does nothing if your sensor works. **New** |
 
 ## Install
@@ -80,8 +80,8 @@ drivers live there. The settings in `/etc` are put on SteamOS's keep list.
 
 It works as on a Steam Deck, only with more room: 30 W instead of 15 W. While the TDP limit in Steam's performance menu is off, the
 chip may take up to 30 W. On the idle desktop it still drew only 3.8 W. A game without a frame limit can use all of it, which
-drains the battery fast: in Hi-Fi RUSH the whole device drew 31 to 32 W in one sample, and Steam's overlay showed up to 45 W. The
-battery holds 49 Wh. Switch the limit on to choose any value from 4 to 30 W. For most games, 15 W, an automatic GPU clock and a frame
+drains the battery fast: in Hi-Fi RUSH the whole device drew 43 to 51 W for minutes at a time. The
+battery holds 49 Wh, so that is about one hour of play. Switch the limit on to choose any value from 4 to 30 W. For most games, 15 W, an automatic GPU clock and a frame
 limit of 40 or 45 are a good start. These ways work side by side and stay in step:
 
 - the TDP slider in Steam's performance menu (the ... button)
@@ -154,8 +154,8 @@ It depends on your BIOS, which comes in two variants. `cat /sys/class/dmi/id/bio
   is lower, but the files differ in little more than the sleep setting ([details](docs/findings.md)).
 
 This device now runs 2.15. Linux finds the low-power sleep and AMD's power management device since then, and the modules kept
-working. In two and a half hours of standby on battery, the charge went from 70 to 68 %, and part of that was use before the
-sleep. Waking up takes about half a second. In
+working. In one night of almost 16 hours of standby on battery, the charge went from 51 to 46 %, about 0.15 W. The chip was in its deepest
+sleep all the time. Waking up takes about half a second. In
 [this Bazzite thread](https://github.com/ublue-os/bazzite/issues/5580) an owner with the same package reports working sleep.
 
 **Falling asleep is the weak spot.** Usually it takes 0.2 seconds, but several times it took 30 to 120 seconds with a black screen,
@@ -195,12 +195,12 @@ BIOS 2.16 unless noted.
   background services of `tdp` and `charge`.
 - **`standby` so far:** its first version caught a real pile-up of 300 jobs on the idle desktop. The driver's switch stopped it from growing, but
   the waiting jobs still took their time. The current version keeps the switch on from the start. In Hi-Fi RUSH it ignored 241 false events
-  in one minute without a single job waiting. Two sleeps from that game took 0.2 seconds each, and the device came back within a second
-  when the power button was pressed again after a few seconds.
+  in one minute without a single job waiting. Five sleeps since then took 0.2 seconds each. The device came back within a second, after a
+  few seconds of sleep as well as after a whole night.
 - **`sensor` so far:** on the device the sensor's interrupts went from about 4800 a second to none, and InputPlumber from 9 to 2.8 % of a core. The
-  controller kept working. The effect on the battery has not been measured.
+  controller kept working. The idle desktop drew 5.3 instead of about 6 W, measured on two different days.
 - **Not confirmed yet:** whether the extra Xbox controller stays away after every sleep (the first version of the rule failed in some, the
-  corrected one has held for three), how the vibration feels in a game at the new default, the charge limit on the real battery, battery drain over a whole night, the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
+  corrected one has held for three), how the vibration feels in a game at the new default, the charge limit on the real battery, the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
   how the fan behaves during a long sleep, and the fan curve in a long game.
 
 Known gaps on this device: the motion sensor stays silent, and the vibration motor is only reachable as an Xbox-style
@@ -215,6 +215,7 @@ rumble motor, so real HD haptics are out of reach for now.
 | `python3 -I tools/fan-measure.py quiet` | Compare fan curves under load |
 | `sudo bash tools/vibration-test.sh` | Feel both rumble channels and grade them |
 | `python3 -I tools/button-log.py` | See which buttons reach Steam |
+| `python3 -I tools/game-log.py` | Record a game second by second and find out why it stutters |
 | `bash tools/standby-log.sh` | Battery drain during sleep |
 | `sudo bash tools/standby-test.sh` | Eight short sleeps in a row, for example in a game, to find hangs |
 | `sudo bash experiments/motion-sensor.sh` | Try the other motion sensor driver. Failed here, undoes itself |

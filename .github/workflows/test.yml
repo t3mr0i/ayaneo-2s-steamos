@@ -12,3 +12,4 @@ jobs:
       - run: bash tests/run.sh
       - run: python3 tests/test_haptics.py
       - run: python3 tests/test_services.py
+      - run: python3 tests/test_game_log.py

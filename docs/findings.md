@@ -226,6 +226,8 @@ About the two versions:
   an older kernel. Wait half a minute before you judge a sleep test.
 
 - A sleep of 2 h 34 min on battery: 70 % five minutes before, 68 % after.
+- A sleep of 15 h 55 min on battery, 29 December, 01:05 to 17:00: 51 % half a minute before, 46 % after. That is about 2.4 Wh or 0.15 W.
+  The hardware reports 57,282 of 57,283 seconds in its deepest state. It did not wake up in between, and waking up took 0.55 s.
 
 ### Falling asleep slowly
 
@@ -241,6 +243,7 @@ Time from "Suspending console" to the point where the hardware sleeps, all on 28
 | 21:56 | desktop | 71 s |
 | 00:36 and 00:37 | game, three and four minutes, display detection off | 0.2 s |
 | 01:01 and 01:03 | game, two and four minutes, current `standby`, 241 false events in the minute before the first | 0.2 s |
+| 01:04 and 01:05, three times | game, current `standby` | 0.2 s |
 
 So the 21:08 case was probably the same slow sleep and not a crash. The game, the power limit and a fixed GPU clock are not the cause:
 it also happened on the desktop, at 30 W and with the automatic clock. Waking up took half a second each time.
@@ -278,7 +281,8 @@ broken on this device. `experiments/motion-sensor.sh` repeats the attempt and un
 InputPlumber reads the sensor all the time, although it only gets zeros. Measured on the idle desktop, on battery: about 4800 interrupts
 a second from the sensor's I2C bus, all on processor 3, 9 % of one core for InputPlumber, 6.0 W for the whole device. `sensor` checks that all six values stay at
 0 and then blacklists both drivers. On the device this brought the interrupts to 0
-and InputPlumber to 2.8 %. The effect on the power draw still has to be measured.
+and InputPlumber to 2.8 %. The idle desktop then drew 5.3 W (median of 40
+seconds) instead of 5.9 to 6.1 W the evening before. Not a strict comparison: the brightness was not written down the first time.
 
 ## USB-C and display
 
