@@ -235,21 +235,52 @@ def headphones():
         say(GOOD, "Headphone jack", "has its own volume")
 
 
+def steam_gets_motion():
+    """InputPlumber needs a few seconds after it has started."""
+    for wait in (1, 1, 1, 1, 0):
+        if "Gyro" in run("busctl", "--system", "get-property", "org.shadowblip.InputPlumber", "/org/shadowblip/InputPlumber/CompositeDevice0", "org.shadowblip.Input.CompositeDevice", "Capabilities"):
+            return True
+        time.sleep(wait)
+    return False
+
+
+def too_small():
+    """After a crash InputPlumber runs without src/haptics.c, which corrects its numbers. From version 0.82 on they are right anyway."""
+    if "vibration" not in installed() or not os.path.exists(ROOT + "/run/ayaneo-2s.no-haptics"):
+        return False
+    minor = re.search(r" 0\.(\d+)\.", run("inputplumber", "--version"))
+    return not minor or int(minor[1]) < 82
+
+
 def motion():
     note = read("/etc/modprobe.d/ayaneo-silent-sensor.conf")
     found = glob.glob(ROOT + "/sys/bus/i2c/devices/i2c-BMI0160:00/iio:device*/in_accel_z_raw")
+    restart = "Switch the device off and on again. If that does not help: " + AGAIN
     if "none of the known drivers" in note:
         say(NOTE, "Motion sensor", "answers none of the known drivers, so there is no motion control", "This package does not know the sensor yet. Please open an issue with the report from ./ayaneo-doctor --report")
+    elif not found and re.search("^ayaneo_bmi323 ", read("/proc/modules"), re.M):
+        say(BAD, "Motion sensor", "does not answer", restart)  # it is asked only once, when its driver is loaded
     elif not found:
         say(NOTE, "Motion sensor", "no driver runs it", AGAIN)
     else:
         folder = os.path.dirname(found[0])[len(ROOT):]
-        if not any(number(f"{folder}/in_accel_{axis}_raw", 0) for axis in "xyz"):
+        values = [number(f"{folder}/in_accel_{axis}_raw") for axis in "xyz"]
+        heat = folder + "/in_temp_raw"  # always from the chip itself. The acceleration can be the last one, src/drivers/ayaneo-bmi323.c shows it for a minute
+        if None in values or os.path.exists(ROOT + heat) and number(heat) is None:
+            say(BAD, "Motion sensor", "does not answer", restart)
+        elif set(values) == {-32768}:  # the chip's sign for "no value", for example after it has lost its settings
+            say(BAD, "Motion sensor", "measures nothing", restart)
+        elif not any(values):
             say(BAD, "Motion sensor", "answers only zeros", AGAIN)
-        elif "Gyro" not in run("busctl", "--system", "get-property", "org.shadowblip.InputPlumber", "/org/shadowblip/InputPlumber/CompositeDevice0", "org.shadowblip.Input.CompositeDevice", "Capabilities"):
-            say(BAD, "Motion sensor", "delivers values, but Steam does not get them", "Switch the device off and on again. If that does not help: " + AGAIN)
+        elif steam_gets_motion():
+            if too_small():
+                say(NOTE, "Motion sensor", "delivers values, but too small until the next restart, because the controller service crashed", "Switch the device off and on again")
+            else:
+                say(GOOD, "Motion sensor", f"{read(folder + '/name') or 'the sensor'} delivers values, and Steam gets them")
+        elif "controller" not in installed():
+            say(NOTE, "Motion sensor", "delivers values. For motion control in games, install the module controller as well", "./install.sh controller")
         else:
-            say(GOOD, "Motion sensor", f"{read(folder + '/name') or 'the sensor'} delivers values, and Steam gets them")
+            say(BAD, "Motion sensor", "delivers values, but Steam does not get them", restart)
 
 
 def battery():

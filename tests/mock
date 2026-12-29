@@ -102,7 +102,7 @@ case $C in
       *Metered) echo "u $(cat "$S/metered" 2>/dev/null || echo 4)" ;;
       --user*MaxChargeLevel) [ -e "$R/etc/steamos-manager/remotes.d/ayaneo-charge.toml" ] && echo "i -1" ;;
       --user*TdpLimitMax) [ -e "$R/etc/steamos-manager/remotes.d/ayaneo-tdp.toml" ] && echo "u 30" ;;
-      *Capabilities) [ -e "$S/no-gyro" ] || echo 'as 2 "Gamepad:Button:Guide" "Gamepad:Gyro"' ;;
+      *Capabilities) if [ -e "$S/late-gyro" ]; then rm "$S/late-gyro"; exit; fi; [ -e "$S/no-gyro" ] || echo 'as 2 "Gamepad:Button:Guide" "Gamepad:Gyro"' ;;
       *Enabled) if [ -e "$S/bad-table" ] && [ -e "$R/etc/inputplumber" ]; then exit 1; elif [ -e "$S/no-return" ] && [ -e "$R/etc/ayaneo-haptics/haptics.so" ]; then exit 1; fi; echo "b true" ;;
       *TargetDevices) echo 'as 1 "/org/shadowblip/InputPlumber/devices/target/gamepad0"' ;;
     esac ;;

@@ -28,7 +28,8 @@ sensor_note() { # TEXT DRIVER...: which drivers stay away, and why
 sensor_reaches_steam() { busctl get-property "$IP_BUS" "$IP_OBJ" org.shadowblip.Input.CompositeDevice Capabilities 2>/dev/null | grep -q Gyro; }
 sensor_to_steam() {
   if ! systemctl is-active -q inputplumber.service; then info "for motion control in games, install the module controller as well"; return 0; fi
-  wait_for 5 sensor_reaches_steam || ip_restart
+  # A restart takes the controller away for seconds. A repair runs in the background, and somebody could be playing
+  wait_for 5 sensor_reaches_steam || [ "$MODE" = repair ] || ip_restart
   if wait_for 5 sensor_reaches_steam; then info "Steam gets its values"; else info "Steam does not get its values yet. Restart the device, then run ./ayaneo-doctor"; fi
   vibration_loaded || info "install the module vibration as well, it also brings motion to the scale of a Steam Deck"
 }
@@ -51,6 +52,9 @@ sensor_install() {
     sensor_note "the motion sensor is a BMI323. ayaneo-drivers.service loads the driver for it" bmi160_i2c bmi270_i2c
     info "the motion sensor works, with the driver for the BMI323"; sensor_to_steam
     [ -z "$old" ] || info "its new driver starts with the next restart"
+  elif [ "$kind" = bmi323 ]; then   # it has answered before, so nothing is taken back. The driver asks for it only once, when it is loaded
+    [ "$MODE" != repair ] || { info "the motion sensor does not answer right now, the next start asks it again"; return 0; }
+    die "the motion sensor does not answer right now. Switch the device off and on again"
   else
     driver_forget ayaneo-bmi323
     sensor_note "the motion sensor answers none of the known drivers. Without one nothing keeps asking it" bmi160_i2c bmi270_i2c

@@ -229,7 +229,7 @@ Send the [report](#something-does-not-work), it names these parts. There are 2S 
 | `charge` | The driver runs | Pausing the real battery. [Another owner](https://github.com/ublue-os/bazzite/issues/5506) showed that it works |
 | `leds` | The driver runs, setting kept after a restart. The rings lit up orange at 37 % on the charger, in a trial of the charge display | The other colors, unplugging, and the lights during sleep |
 | `standby` | Seven sleeps of up to 16 hours, in games too, with the version before the last change. With version 2 once 13 seconds and once 15 minutes, asleep in under a second and everything worked afterwards | A long sleep with version 2, and an external screen |
-| `sensor` | The sensor of the SuiPlay0X1 delivers values, and Steam gets 1 g as 16064, where a Steam Deck has 16384. Held for playing and tilted to every side, the directions are right | A game, and the sensor of a real 2S |
+| `sensor` | The sensor of the SuiPlay0X1 delivers values, and Steam gets 1 g as 16064, where a Steam Deck has 16384. Held for playing and tilted to every side, the directions are right | A game, the sensor of a real 2S, and a longer disturbance between sensor and processor, which the driver bridges against a fake chip |
 | `display` | The script loads, the rates add up | Whether 48 Hz flickers |
 | `headphones` | The mix-up is visible in the sound driver. [Nobara](https://github.com/Nobara-Project/rpm-sources/blob/HEAD/baseos/kernel/mainline/6.16/ayaneo-headset-fix.patch) corrects the same chip. After a restart, headphones and speakers have separate volumes | Nobody has listened yet |
 | Drivers | Built on the device and loaded from `/home` | |

@@ -378,6 +378,26 @@ turning is measured. It still works after a full restart.
 `Failed running device iio://iio:device0: EINVAL`. It does not try again, so Steam got no motion until the next restart, while the sensor itself went on without an error in 5.6 million
 reads. Since then the driver repeats a failed transfer up to two times.
 
+**What else could end motion control.** Read from the sources of Linux 7.2 and InputPlumber 0.78 on 30 December, tested against a fake chip only, not yet on the device:
+
+- A disturbance of more than about 2 ms, three failed tries. Now the driver answers as if the device were held still: the last acceleration and no rotation, because a frozen rotation would
+  turn the picture for ever. It asks again after 8 ms, then ever more slowly, up to once a second. After 64 tries, about a minute, the error gets through.
+- A flag in the chip's error register. [Linux' driver](https://github.com/torvalds/linux/blob/v7.2/drivers/iio/imu/bmi323/bmi323_core.c) reads it before every value and makes `EINVAL` of any flag, even if the
+  transfer was fine. [Bosch's list](https://github.com/boschsensortec/BMI323_SensorAPI/blob/main/bmi3_defs.h) has four that are gone after one look: two of the feature engine and two of the I3C
+  bus. They say nothing about the values, so our driver keeps them to itself. The other three get through.
+- A failed write while the driver starts. Then there is no sensor until the next restart. Writes are repeated now, too.
+- `./install.sh` or the repair after a SteamOS update, at a moment when the sensor did not answer. Both took a known BMI323 for an unknown chip and switched it off for good. Now the driver stays
+  and asks again at the next start.
+- A crash of InputPlumber. It comes back without `src/haptics.c`, so gravity arrives as 10 instead of 16384 until the next restart. `ayaneo-doctor` says so.
+
+A late sensor is no problem: InputPlumber [listens for new ones](https://github.com/ShadowBlip/InputPlumber/blob/v0.78.0/src/input/manager.rs) and adds them to the running controller. One it has given
+up on stays in its list of sensors in use, so it is not added again.
+
+**Sleep.** Nothing gives the chip its settings back after sleep. Linux' own driver has functions for it, but only for runtime power management, which nobody switches on for this chip, so it makes no
+difference that ours leaves them out. [rare-os](https://github.com/rare-market/rare-os) lets a SuiPlay0X1 with its own firmware sleep without setting the chip's rate again, so the chip probably keeps it. With
+the firmware of the 2S this is not checked. A chip that has lost its settings shows -32768 on all axes. The kernel stops InputPlumber before the bus sleeps and wakes the bus first, so no
+question falls into the gap.
+
 On a 2S the order matters. InputPlumber's profile looks for a BMI260, but both drivers claim the name, and the one for
 the BMI160 only logs a warning if it finds another chip. Then all values stay 0. So `sensor` first tries the driver for the BMI260 alone, then the one for the BMI323, and
 switches the sensor off only if neither gets anything.
