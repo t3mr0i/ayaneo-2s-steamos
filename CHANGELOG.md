@@ -20,7 +20,7 @@
 - A module that does not fit the device is left out without calling the installation failed. The summary gives the reason for everything that did not work.
 - New: one file to download and a window made for touch and controller, instead of a ZIP and typed commands.
 
-To go back: `./install.sh --uninstall`, then `git checkout 520b424` and `sudo ./install.sh`.
+To go back: `./install.sh --uninstall`, then `git checkout e4fb15b` and `sudo ./install.sh`.
 
 ## 1
 
