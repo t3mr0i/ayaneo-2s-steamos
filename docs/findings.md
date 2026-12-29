@@ -107,6 +107,7 @@ after waking, the pad appears, vanishes and appears again within a tenth of a se
 files in `/sys` are gone, so the attributes are empty and the rule misses. The device node already belongs to the second one, and
 udev opens it to the user for 170 ms. That was enough for Steam. The rule now uses only `DEVPATH`, which comes with the event itself.
 `udevadm test` on the device: it hits `event5` and `js0` of the built-in pad and none of the other 16 input devices.
+In the three sleeps since then, the pad stayed closed and Steam did not open it.
 
 Games may still talk about an Xbox 360 controller. That one comes from Steam itself: Steam Input shows most games a virtual
 "Microsoft X-Box 360 pad".
@@ -239,6 +240,7 @@ Time from "Suspending console" to the point where the hardware sleeps, all on 28
 | 21:43 | game, 30 W and automatic GPU clock | broken off after 122 s, second attempt 64 s |
 | 21:56 | desktop | 71 s |
 | 00:36 and 00:37 | game, three and four minutes, display detection off | 0.2 s |
+| 01:01 and 01:03 | game, two and four minutes, current `standby`, 241 false events in the minute before the first | 0.2 s |
 
 So the 21:08 case was probably the same slow sleep and not a crash. The game, the power limit and a fixed GPU clock are not the cause:
 it also happened on the desktop, at 30 W and with the automatic clock. Waking up took half a second each time.
@@ -259,8 +261,13 @@ there were none. One of them waited in `handle_hpd_rx_irq`, the handler for shor
 it only helps against new events. Jobs that already wait for the lock run in full. A pile of 1000 therefore blocks sleep for over a
 minute, whatever is done at that point. That is why the switch now stays on while no screen is connected.
 
-Not known: at which port the events arise, and why only at times. It could also be the built-in screen, which uses the same handler.
-`standby-guard.sh` records every display event with the kernel's trace point `amdgpu_iv` and writes the count for each port to the journal.
+The current version went through that on the same night. `standby-guard.sh` records every display event with the kernel's trace point
+`amdgpu_iv` and writes the count for each port to the journal. In Hi-Fi RUSH it counted 241 short signals in one minute, all from port 3
+of the graphics chip, and no job was waiting. At 64 ms each they would have blocked sleep for about 15 seconds. The sleep 19 seconds
+later took 0.2 seconds.
+
+Not known: why the signals come, and only at times. Port 3 is probably the USB-C connector `DP-2`, if the chip counts `eDP-1`, `DP-1`, `DP-2` in
+this order. The hotplug events in KDE's log fit that, but the built-in screen `eDP-1` is not ruled out.
 
 ## Motion sensor
 
@@ -270,7 +277,8 @@ broken on this device. `experiments/motion-sensor.sh` repeats the attempt and un
 
 InputPlumber reads the sensor all the time, although it only gets zeros. Measured on the idle desktop, on battery: about 4800 interrupts
 a second from the sensor's I2C bus, all on processor 3, 9 % of one core for InputPlumber, 6.0 W for the whole device. `sensor` checks that all six values stay at
-0 and then blacklists both drivers. The effect on the power draw still has to be measured.
+0 and then blacklists both drivers. On the device this brought the interrupts to 0
+and InputPlumber to 2.8 %. The effect on the power draw still has to be measured.
 
 ## USB-C and display
 

@@ -5,8 +5,8 @@ TDP slider and a battery charge limit to Steam's own menus, hands the buttons ba
 joystick lights off during sleep, runs the fan more quietly and keeps the device from hanging for minutes when it falls asleep.
 
 **Status:** worked out on one device in December 2026. This installer has run there several times, on a
-system that already had the packages and drivers. A first installation from scratch has only been simulated, and the newest modules,
-`charge`, `standby` and `sensor`, have not proven themselves on the device yet. Read [what was tested](#what-was-tested) before you use it.
+system that already had the packages and drivers. A first installation from scratch has only been simulated. `charge` has not paused
+the real battery yet, and `standby` and `sensor` are new and have passed only a first short test. Read [what was tested](#what-was-tested) before you use it.
 
 | Module | Before | After |
 |---|---|---|
@@ -17,8 +17,8 @@ system that already had the packages and drivers. A first installation from scra
 | `leds` | Joystick rings glow while the device sleeps | The driver switches them off for sleep |
 | `fan` | 2540 rpm after a minute of full load at 15 W | 1500 rpm, 2 °C warmer, see [Fan](#fan) |
 | `charge` | The battery always charges to 100 % | Charge limit in Steam's settings, for example 80 %. **New, not run on the real battery yet**, see [Charge limit](#charge-limit) |
-| `standby` | Falling asleep sometimes takes one to two minutes with a black screen | Meant to take under a second every time. **New, not proven yet**, see [Sleep](#sleep) |
-| `sensor` | A silent motion sensor is asked thousands of times a second, which keeps 9 % of a processor core busy | Its driver stays away. Does nothing if your sensor works. **New, not run on the device yet** |
+| `standby` | Falling asleep sometimes takes one to two minutes with a black screen | It takes 0.2 seconds, even while false display events keep coming in. **New, two sleeps so far**, see [Sleep](#sleep) |
+| `sensor` | A silent motion sensor is asked thousands of times a second, which keeps 9 % of a processor core busy | Its driver stays away. The controller service went from 9 to 3 %. Does nothing if your sensor works. **New** |
 
 ## Install
 
@@ -163,7 +163,7 @@ the fan on and no reaction to the power button. Once the device was switched off
 events from the USB-C display connection: with no charger or USB device in the log, up to a thousand of them waited in the graphics driver, which
 works through all of them before it sleeps ([details](docs/findings.md#falling-asleep-slowly)). With `standby`, the driver ignores
 these events as long as no screen is connected. When you plug in a charger, a dock or a USB device, it looks for a screen for 20 seconds.
-A bare adapter cable may go unnoticed. Then let the device sleep once with the screen connected. None of this has been
+A bare adapter cable may go unnoticed. Then let the device sleep once with the screen connected. The search has not been
 tried with a real screen yet. `journalctl -u ayaneo-standby-guard` shows how many false events came in and at which port.
 
 Flashing a BIOS can brick the device, and this project neither does it for you nor ships the files. With 2.16, shut the device
@@ -194,10 +194,13 @@ BIOS 2.16 unless noted.
   device, including failed builds, a controller that does not come back and repeated runs. `tests/test_services.py` checks the
   background services of `tdp` and `charge`.
 - **`standby` so far:** its first version caught a real pile-up of 300 jobs on the idle desktop. The driver's switch stopped it from growing, but
-  the waiting jobs still took their time. The current version keeps the switch on from the start and has not run on the device yet.
-- **`sensor` so far:** the endless polling was measured on the device, the module itself has only run in the simulation.
+  the waiting jobs still took their time. The current version keeps the switch on from the start. In Hi-Fi RUSH it ignored 241 false events
+  in one minute without a single job waiting. Two sleeps from that game took 0.2 seconds each, and the device came back within a second
+  when the power button was pressed again after a few seconds.
+- **`sensor` so far:** on the device the sensor's interrupts went from about 4800 a second to none, and InputPlumber from 9 to 2.8 % of a core. The
+  controller kept working. The effect on the battery has not been measured.
 - **Not confirmed yet:** whether the extra Xbox controller stays away after every sleep (the first version of the rule failed in some, the
-  corrected one hits the right device in a dry run), how the vibration feels in a game at the new default, the charge limit on the real battery, battery drain over a whole night, the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
+  corrected one has held for three), how the vibration feels in a game at the new default, the charge limit on the real battery, battery drain over a whole night, the extra buttons and the Steam + X keyboard by hand, whether the lights are really dark in sleep,
   how the fan behaves during a long sleep, and the fan curve in a long game.
 
 Known gaps on this device: the motion sensor stays silent, and the vibration motor is only reachable as an Xbox-style
