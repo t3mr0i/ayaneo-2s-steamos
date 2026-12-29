@@ -108,8 +108,18 @@ def paused():
     return True
 
 
+def went_wrong():
+    """What the last installation said about modules that did not work."""
+    try:
+        with open(os.path.expanduser("~/.local/state/ayaneo-2s/install.log"), errors="replace") as f:
+            last = f.read().rpartition("\n== Summary (install)\n")[2].partition("\nLog: ")[0]
+    except OSError:
+        return {}
+    return dict(line.split(None, 1) for line in last.splitlines() if re.match(r"[a-z]+ +(FAILED|skipped|no connection)", line))
+
+
 def modules():
-    have = installed()
+    have, wrong = installed(), went_wrong()
     if not have:
         say(BAD, "Package", "not installed, or installed by version 1", AGAIN)
     lines = [line.split(None, 1) for line in run("bash", HERE + "/install.sh", "--check", seconds=40).splitlines()]
@@ -118,6 +128,8 @@ def modules():
         state, about = rest[:14].strip(), rest[14:].strip()  # the columns of install.sh --check
         if state == "installed" or state == "not needed":
             good.append(name)
+        elif name in wrong and state != "cannot run":
+            say(BAD, f"Module {name}", f"{state}. The last installation says: {wrong[name]}", AGAIN)
         elif state == "outdated":
             old.append(name)
         elif state == "cannot run":

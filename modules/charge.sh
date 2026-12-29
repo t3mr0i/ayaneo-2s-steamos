@@ -10,7 +10,7 @@ charge_check() {
   python3 -c 'import dbus_next' 2>/dev/null || die "the Python package dbus_next is missing"
   if charge_driver || charge_fits; then return 0; fi
   [ -n "$EC_STOCK" ] || die "this kernel has no driver ayaneo_ec"
-  die "SteamOS now ships another version of the driver ayaneo_ec. This module has to be updated for it first."
+  unfit "SteamOS now ships another version of the driver ayaneo_ec. This module has to be updated for it first."
 }
 charge_state() {
   if [ ! -e "$T/etc/steamos-manager/remotes.d/ayaneo-charge.toml" ] || [ ! -e "$T/etc/ayaneo-charge/charge-limit.py" ]; then echo "not installed"

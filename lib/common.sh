@@ -14,9 +14,12 @@ ST=$H/.local/state/ayaneo-2s
 [ "$MODE" != repair ] || ST=$T/home/.ayaneo-2s/state
 HHDCTL='' HHDSVC=''
 
+flat() { tr -s "\n " " " | sed "s/^ //; s/ $//"; }   # one line
 say() { printf '\n== %s\n' "$*"; }
 info() { printf '   %s\n' "$*"; }
-die() { printf '   %s\n' "$*" >&2; exit 1; }   # modules run in a subshell, so this ends one module only
+WHY=$T/run/ayaneo-2s.why   # the reason goes into the summary too
+die() { printf '   %s\n' "$*" >&2; [ ! -e "$WHY" ] || echo "$*" 2>/dev/null >"$WHY"; exit 1; }   # modules run in a subshell, so this ends one module only
+unfit() { printf '   %s\n' "$*" >&2; exit 3; }   # in a module's check: trying again will not help, this device or SteamOS has something else in it
 wait_for() { local n=$1 i; shift; for ((i = 0; i < n; i++)); do "$@" >/dev/null 2>&1 && return 0; sleep "${AYA_TEST_STEP:-1}"; done; return 1; }
 
 as_user() {

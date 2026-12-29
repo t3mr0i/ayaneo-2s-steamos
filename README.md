@@ -1,7 +1,7 @@
 # AYANEO 2S on SteamOS
 
 One script that makes an AYANEO 2S work like a Steam Deck under SteamOS 3.9. It checks itself while it installs, undoes a step
-that does not work, and puts itself back in order after a SteamOS update.
+that does not work, and is made to put itself back in order after a SteamOS update.
 
 ```bash
 git clone https://github.com/t3mr0i/ayaneo-2s-steamos.git
@@ -12,21 +12,23 @@ The name in brackets is the module, which you can install or remove on its own.
 
 | What you notice | Before | After |
 |---|---|---|
-| Buttons (`controller`) | Setups with Handheld Daemon show Steam an Xbox controller | Steam sees a Steam Deck controller, with Deck layouts. LC and RC are L4 and R4 |
-| Watts (`tdp`) | No TDP slider in Steam | Slider from 4 to 30 W. At 8 W the chip draws 10 W under full load, at 15 W it draws 17 W |
+| Buttons (`controller`) | Setups with Handheld Daemon show Steam an Xbox controller | Steam sees a Steam Deck controller, with Deck layouts. LC and RC should be L4 and R4 (new, not tried yet) |
+| Watts (`tdp`) | No TDP slider in Steam | Slider from 4 to 30 W. At 8 W the chip draws 9 to 10 W under full load, at 15 W it draws 17 W |
 | Vibration (`vibration`) | Every menu tick is a 50 to 150 ms buzz at full strength | 20 ms clicks and softer rumble, strength 0 to 100 |
 | Fan (`fan`) | 2540 rpm after a minute of full load at 15 W | 1500 rpm, 2 °C warmer |
 | Battery (`charge`) | Always charges to 100 % | Charge limit in Steam's settings, for example 80 %. New, not run on the real battery yet |
 | Lights (`leds`) | Joystick rings glow while the device sleeps, and change color with the charger | Off for sleep, and back to your color after plugging. New, nobody has watched it yet |
-| Sleep (`standby`) | Falling asleep sometimes takes one to two minutes with a black screen | It takes 0.2 seconds |
+| Sleep (`standby`) | Falling asleep sometimes takes one to two minutes with a black screen | About 0.2 seconds in the sleeps measured so far |
 | Motion control (`sensor`) | SteamOS can pick the wrong driver for the sensor, then it answers only zeros. And its numbers are too small for Steam | Finds the right driver, also for the other sensor in the SuiPlay0X1, and sends the numbers of a Steam Deck. New, not run on a real sensor yet |
 | Smooth picture (`display`) | 60 Hz only, so a game with 50 frames stutters | 48 to 60 Hz, switched by Steam's frame limit. New, not seen on the real screen yet |
 | Wired headphones (`headphones`) | SteamOS turns the volume of the wrong jack, so they are almost silent | Should be normal. New, nobody has listened yet |
 
 **Status, December 2026:** version 2 was installed on one real device on 29 December, as an update from version 1, and all ten modules reported success.
 Added since then and so far only run on a simulated device: the start guard, motion control, the extra buttons, the light color after plugging, and the double-tap
-start. [This list](#what-was-tested) has the details. The device is a **SuiPlay0X1 with the BIOS of the AYANEO 2S**, nearly the same hardware.
-This is not an official AYANEO package.
+start. "New" in the table means that nobody has confirmed the effect on a real device yet.
+
+Not tried yet: a first installation on a fresh device, a real SteamOS update, and any device sold as an AYANEO 2S. The one it ran on is a **SuiPlay0X1 with the BIOS of the AYANEO 2S**, nearly
+the same hardware. [This list](#what-was-tested) has the details. This is not an official AYANEO package.
 
 ## Install
 
@@ -46,8 +48,10 @@ Have a keyboard ready, because the controller can drop out for up to a minute. T
 
 It downloads about 220 MB, so the time depends on your connection. Then shut the device down completely and switch it on again. If the installation was interrupted, run it again.
 
-**If the device ever does not start properly afterwards:** hold the power button until it is off, then switch it on again. That start goes without
-this package, so you can use the device and look for the reason ([details](#if-a-start-goes-wrong)).
+**If the device ever does not start properly afterwards:** hold the power button until it is off, then switch it on again. That start should go without
+this package, so you can use the device and look for the reason ([details](#if-a-start-goes-wrong), only simulated so far).
+
+More commands for Konsole:
 
 ```bash
 cd ayaneo-2s-steamos
@@ -63,7 +67,11 @@ git pull && ./install.sh                         # newer version, your settings 
 again for a new kernel. The device does that by itself in the background as soon as it is online, but not over a phone hotspot. Until then the
 fan curve still works, the watt slider, the charge limit and the lights do not. On a SuiPlay0X1 motion control waits for its driver too.
 
+**A newer version of this package,** if you used the ZIP: download it again and choose *Set up everything, or update it*. Your settings stay.
+
 ## Something does not work
+
+Double-tap `AYANEO 2S` again and choose *Find out why something does not work*. The same in Konsole, if you used the first two lines on this page:
 
 ```bash
 cd ~/ayaneo-2s-steamos
@@ -72,7 +80,7 @@ cd ~/ayaneo-2s-steamos
 ./ayaneo-doctor --report    # writes ayaneo-report.txt without names, addresses and serial numbers
 ```
 
-If its advice does not help, [open an issue](https://github.com/t3mr0i/ayaneo-2s-steamos/issues/new/choose) and attach the report.
+A module that does not fit your device, for example because of another screen, is left out, and the script says so. If the advice does not help, [open an issue](https://github.com/t3mr0i/ayaneo-2s-steamos/issues/new/choose) and attach the report.
 `./install.sh --uninstall` undoes everything.
 
 ### If a start goes wrong
@@ -80,7 +88,7 @@ If its advice does not help, [open an issue](https://github.com/t3mr0i/ayaneo-2s
 A start counts as good after two minutes with a working controller, or when the device is shut down properly before that. After any other start, the next one
 leaves out the drivers, services, vibration and picture settings of this package. The controller stays. `./ayaneo-doctor` then says so, and which driver it was, if one
 crashed. The start after that tries again, in case only the battery was empty. If that goes wrong too, the package stays out until SteamOS brings a new
-kernel or you run `./install.sh` again. An endless loop of crashes is not possible this way. Only tried with simulated crashes so far.
+kernel or you run `./install.sh` again. This is meant to end a loop of crashes. Only tried with simulated ones so far.
 
 ## What the script does to your system
 
@@ -105,11 +113,11 @@ It works as on a Steam Deck, only with more room: 30 W instead of 15 W. While th
 chip may take up to 30 W. A game without a frame limit can use all of it, which drains the battery fast: in Hi-Fi RUSH the whole device drew
 43 to 51 W for minutes at a time. The battery holds 49 Wh, so that is about one hour of play. Switch the limit on to choose any value from 4 to 30 W.
 
-A good start for most games is **15 W and a frame limit of 48**:
+A good start for most games is **15 W and a frame limit of 48**. Nobody has looked at 48 Hz on the real screen yet, so go back to 60 if it flickers:
 
 - 15 W gives 84 % of the speed of 30 W for about half the power. 8 W gives half the speed of 15 W, also for half the power.
 - A frame limit saves on top of that. 48 instead of 60 frames took 13 % off the chip's power in one test.
-- With a limit from 48 to 60, the panel runs at the same rate, so every frame is shown once. If the picture flickers at 48, use 60. 24 to 30 works too, because each frame is then shown
+- With a limit from 48 to 60, the panel runs at the same rate, so every frame is shown once. 24 to 30 works too, because each frame is then shown
   twice. At 40 or 45 the panel stays at 60 Hz and the picture stutters.
 
 `steamosctl set-tdp-limit 15` does the same as the slider. Leave the watt settings of Decky plugins such as PowerTools and SimpleDeckyTDP alone,

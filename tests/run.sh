@@ -184,6 +184,7 @@ fresh "no headers for this kernel"; echo 7.3-1 >"$S/repo-version"; : >"$S/no-hea
 fresh "offline"; : >"$S/offline"; run; ok "reports it" eq $RC 1; ok "says why" says "no connection to Valve"; ok "what needs no download is installed" says "fan *ok"
 fresh "disk full"; echo 100 >"$S/free"; run tdp; ok "refuses" eq $RC 1; ok "installs nothing" no driver acpi_call; ok "says why" says "only 100 MB free"
 fresh "driver build fails"; echo ayaneo-platform >"$S/make-fails"; run; ok "reports it" eq $RC 1; ok "names the module" says "leds *FAILED"; ok "other modules still installed" says "vibration *ok"; ok "points to the doctor" says "ayaneo-doctor"
+ok "gives the reason in the summary" says "leds *FAILED: .*ayaneo-platform"; running; doctor; ok "the doctor remembers it" says "^PROBLEM Module leds: not installed. The last installation says: FAILED"; rm "$S/make-fails"; run; doctor; ok "and forgets it when it works" no says "The last installation says"
 fresh "driver does not load"; echo ayaneo-platform >"$S/load-fails"; run leds; ok "reports it" eq $RC 1; ok "will build it again" no driver ayaneo-platform; ok "leaves nothing behind" test ! -e "$B"
 fresh "corrected battery driver does not load"; echo ayaneo-ec >"$S/load-fails"; echo "amdgpu 1 0 - Live 0x0" >"$R/proc/modules"; run charge; ok "reports it" eq $RC 1; ok "leaves nothing behind" eq "$(ours)" 0; ok "SteamOS' own fan driver is loaded" grep -q '^ayaneo_ec ' "$R/proc/modules"
 fresh "SteamOS ships another battery driver"; echo ABC >"$S/ec-version"; run charge; ok "refuses" eq $RC 1; ok "changes nothing" untouched; ok "says why" says "ships another version"
@@ -213,13 +214,15 @@ fresh "headphone jack, no effect"; : >"$S/pin-ignored"; jack; ok "reports it" eq
 fresh "headphone jack, sound chip busy"; rm "$R/sys/class/sound/hwC1D0/reconfig"; mkdir "$R/sys/class/sound/hwC1D0/reconfig"; jack; ok "gives up" eq $RC 1; ok "puts the pin back" eq "$(cat "$R/sys/class/sound/hwC1D0/user_pin_configs")" "0x1a 0x0421111f"
 fresh "other sound chip"; echo 0x10ec0269 >"$R/sys/class/sound/hwC1D0/subsystem_id"; run headphones; ok "refuses" eq $RC 1; ok "changes nothing" untouched
 fresh "other panel"; printf 'xxxxxxxx\001\002 WUXGA' >"$R/sys/class/drm/card0-eDP-1/edid"; run display; ok "refuses" eq $RC 1; ok "changes nothing" untouched
+fresh "other panel, everything else"; printf 'xxxxxxxx\001\002 WUXGA' >"$R/sys/class/drm/card0-eDP-1/edid"; run; ok "succeeds" eq $RC 0; ok "says what is left out and why" says "display *left out: this 2S has another panel"; ok "nine modules" eq "$(wc -w <"$B/modules" | tr -d ' ')" 9
+tapped setup; ok "the window says so too" ran "^kdialog .*Except for this.*display: left out"; ok "and does not call it an error" no ran "^kdialog .*--sorry"
 fresh "uninstall without install"; with_hhd; run --uninstall; ok "succeeds" eq $RC 0; ok "Handheld Daemon keeps the controller" eq "$(hhd $CO)" hori_steam; ok "and runs" active "hhd@$(id -un).service"
 fresh "repair without install"; mkdir -p "$B"; cp -R "$HERE/.." "$B/app"; repair; ok "succeeds" eq $RC 0; ok "installs nothing" no active ayaneo-tdp.service
 fresh "bad strength"; run --vibration-strength 101 vibration; ok "refuses" eq $RC 2; ok "changes nothing" test ! -e "$S/calls"
 fresh "double-tapped"; : >"$S/cancel"; tapped setup; ok "cancel changes nothing" untouched; rm "$S/cancel"; echo 2.16_S20 >"$R/sys/class/dmi/id/bios_version"; tapped setup; ok "sets up everything" eq "$(wc -w <"$B/modules" | tr -d ' ')" 10
-ok "warns about BIOS 2.16" ran "^kdialog .*battery drains"; ok "switches the device off when asked" ran "^systemctl poweroff"; tapped strength; ok "strength from the list" eq "$(cat "$R/etc/ayaneo-haptics/level")" "7 12 44 0 100"
+ok "warns about BIOS 2.16" ran "^kdialog .*battery drains"; ok "switches the device off when asked" ran "^systemctl poweroff"; tapped strength; ok "the list starts at the strength in use" ran "^kdialog .*--default 7, normal (now)$"; ok "strength from the list" eq "$(cat "$R/etc/ayaneo-haptics/level")" "7 12 44 0 100"
 running; tapped doctor; ok "writes the report and shows it" ran "^kdialog .*--textbox $R/home/ayaneo-report.txt"; rm "$R/home/ayaneo-report.txt"; tapped remove; ok "removes everything" eq "$(ours)" 0
-: >"$S/offline"; tapped setup; ok "something failed: says so and shows the report" ran "^kdialog .*--sorry"; ok "does not switch off" no ran "^systemctl poweroff"
+: >"$S/offline"; tapped setup; ok "something failed: says so and shows the report" ran "^kdialog .*--sorry"; ok "with the reason" ran "leds: no connection"; ok "does not switch off" no ran "^systemctl poweroff"
 fresh "double-tapped on another device"; echo "ROG Ally" >"$R/sys/class/dmi/id/product_name"; tapped setup; ok "refuses" ran "^kdialog .*--error"; ok "changes nothing" untouched
 fresh "bad argument"; run nonsense; ok "refuses" eq $RC 2; ok "changes nothing" test ! -e "$S/calls"
 fresh "old name of the slider module"; run --check slider; ok "means tdp" eq "$(awk '{print $1}' "$S/out" | xargs)" tdp

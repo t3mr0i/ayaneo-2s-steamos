@@ -1,8 +1,8 @@
 # Findings
 
-Everything learned on one AYANEO 2S between 23 and 29 December 2026: what was wrong, what fixed it, and what did not.
+Everything learned on one device between 23 and 29 December 2026: what was wrong, what fixed it, and what did not.
 
-Device: AYANEO 2S, Ryzen 7 7840U, Radeon 780M, BIOS 2.16_S20 until 28 December and 2.15_S20 since, SteamOS 3.9.10, kernel
+Device: a SuiPlay0X1 with the BIOS of the AYANEO 2S, so Linux and this page call it an AYANEO 2S. Ryzen 7 7840U, Radeon 780M, BIOS 2.16_S20 until 28 December and 2.15_S20 since, SteamOS 3.9.10, kernel
 7.2.15-valve-stable3.9-3-1-neptune-72, HHD 4.1.12, SteamOS Manager 26.4.1, InputPlumber 0.78.0. A community setup script
 for SteamOS 3.8 had been run on it before.
 

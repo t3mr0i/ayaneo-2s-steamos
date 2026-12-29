@@ -8,7 +8,7 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 MODULES="controller tdp vibration fan charge leds standby sensor display headphones"
-MODE=install PICK='' STRENGTH='' QUIET='' ARGS=("$@")
+MODE=install PICK='' NAMED='' STRENGTH='' QUIET='' ARGS=("$@")
 
 usage() { sed -n '2,7s/^# \{0,1\}//p' "$0"; echo "Modules: $MODULES"; echo "Options: --vibration-strength 0-100   0 is off, default 7 (asks if you run it in a terminal)"; echo "         --no-questions               does not ask"; }
 while [ $# -gt 0 ]; do
@@ -29,6 +29,7 @@ done
 . "$HERE/lib/drivers.sh"
 for m in $MODULES; do . "$HERE/modules/$m.sh"; done
 
+NAMED=$PICK
 preflight
 [ "$MODE" != repair ] || PICK=$(cat "$T$BASE/modules" 2>/dev/null)
 [ -n "$PICK" ] || [ "$MODE" = repair ] || PICK=$MODULES
@@ -36,7 +37,7 @@ if [ "$MODE" = check ]; then
   for m in $MODULES; do
     case " $PICK " in *" $m "*) ;; *) continue ;; esac
     if why=$("${m}_check" 2>&1); then printf '%-11s %-14s %s\n' "$m" "$("${m}_state")" "$("${m}_about")"
-    else printf '%-11s %-14s %s\n' "$m" "cannot run" "$(echo "$why" | xargs)"; fi
+    else printf '%-11s %-14s %s\n' "$m" "cannot run" "$(flat <<<"$why")"; fi
   done
   exit 0
 fi
@@ -111,18 +112,20 @@ for m in $ORDER; do
   else action=$MODE; fi
   say "$m: $("${m}_about")"
   rc=0
-  if [ "$action" = install ] && ! why=$("${m}_check" 2>&1); then res="skipped: $(echo "$why" | xargs)"; BAD=1
+  [ "$action" != install ] || { why=$("${m}_check" 2>&1); rc=$?; why=$(flat <<<"$why"); }
+  if [ $rc = 3 ] && [ "$MODE" = install ] && [ -z "$NAMED" ]; then res="left out: $why"
+  elif [ $rc != 0 ]; then res="skipped: $why"; BAD=1
   else
     had=''; listed "$m" && had=1
     [ "$MODE" != install ] || note add "$m"
-    ("${m}_$action"); rc=$?
+    : >"$WHY"; ("${m}_$action"); rc=$?; why=$(cat "$WHY"); rm -f "$T/run/ayaneo-2s.why"
     if [ "$MODE" = remove ] && [ $rc = 0 ]; then note drop "$m"
     elif [ "$MODE" = install ] && [ $rc != 0 ] && [ -z "$had" ]; then note drop "$m"; fi
     keep_list
     case $rc in
       0) res=ok ;;
       75) res="no connection to the internet, try again later"; BAD=1 LATER=1 ;;
-      *) res="FAILED, see above"; BAD=1 ;;
+      *) res="FAILED: ${why:-see above}"; BAD=1 ;;
     esac
   fi
   info "$res"

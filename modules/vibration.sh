@@ -5,7 +5,7 @@ IP_BUS=org.shadowblip.InputPlumber IP_OBJ=/org/shadowblip/InputPlumber/Composite
 vibration_about() { echo "finer vibration for the HD motor"; }
 vibration_check() {
   [ "$MODE" = check ] || systemctl is-active -q inputplumber.service || die "needs the module controller (InputPlumber is not running)"
-  grep -qs 'phys_path: usb-0000:c4:00.3-4/input0' "$T/usr/share/inputplumber/devices/50-ayaneo_2s.yaml" || die "the built-in controller sits on an unexpected port"
+  grep -qs 'phys_path: usb-0000:c4:00.3-4/input0' "$T/usr/share/inputplumber/devices/50-ayaneo_2s.yaml" || unfit "the built-in controller sits on an unexpected port"
 }
 IP_CONF=/etc/systemd/system/inputplumber.service.d/ayaneo-haptics.conf
 # If the controller service ever crashes, it comes back without this part until the next restart. Buttons matter more
