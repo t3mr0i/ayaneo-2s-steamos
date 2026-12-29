@@ -126,7 +126,7 @@ echo ayaneo-platform >"$B/state/loading"; guard; ok "crash while loading a drive
 run tdp; ok "install.sh starts afresh" no paused; ok "forgets the driver" test ! -e "$B/state/suspect"; guard; ok "next start with everything" no paused
 mv "$R/sys/class/hidraw/hidraw8/device/uevent" "$S/uevent"; rm -f "$R/run/ayaneo-2s.paused"; PATH="$BIN:$PATH" /bin/bash "$B/app/src/start-guard.sh" >"$S/out" 2>&1 & X=$!; /bin/sleep 0.7
 ok "no controller: does not count as good" eq "$(starts)" "1 0"; kill -TERM $X; wait $X 2>/dev/null; ok "shut down properly: does" test ! -e "$B/state/starts"; mv "$S/uevent" "$R/sys/class/hidraw/hidraw8/device/uevent"
-ok "all services at the start ask the guard" eq "$(grep -l '^ConditionPathExists=!/run/ayaneo-2s.paused' $(grep -l '^WantedBy=multi-user' "$HERE"/../src/*.service) | wc -l | tr -d ' ')" 6
+ok "all services at the start ask the guard" eq "$(for f in "$HERE"/../src/*.service; do grep -q '^WantedBy=multi-user' "$f" && grep -l '^ConditionPathExists=!/run/ayaneo-2s.paused' "$f"; done | wc -l | tr -d ' ')" 6
 ok "controller service comes back after a crash" grep -qx Restart=on-failure "$R/etc/systemd/system/inputplumber.service.d/ayaneo-restart.conf"
 
 LAST="start after a SteamOS update"; updated; boot; ok "reports the missing drivers" eq $RC 1; doctor; ok "doctor explains the wait" says "built again as soon as there is an internet connection"

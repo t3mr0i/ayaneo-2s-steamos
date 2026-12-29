@@ -137,9 +137,9 @@ if [ "$MODE" = repair ]; then
   # The drivers of the kernel before stay, SteamOS can go back to it. Older ones go
   n=0
   # shellcheck disable=SC2012
-  for d in $(ls -1t "$T$BASE/drivers"); do
+  while IFS= read -r d; do
     [ "$d" != "$KVER" ] && n=$((n + 1)) && [ $n -gt 1 ] && rm -rf "$T/home/.ayaneo-2s/drivers/${d:?}"
-  done
+  done < <(ls -1t "$T$BASE/drivers")
 elif ! grep -qs '[a-z]' "$T$BASE/modules"; then
   clear_all
   [ "$MODE" != remove ] || old_parts_remove
