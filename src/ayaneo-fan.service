@@ -1,0 +1,27 @@
+[Unit]
+Description=Quiet fan curve for the AYANEO 2S
+After=ayaneo-drivers.service
+Conflicts=hhd@USER.service hhd_local@USER.service hhd.service
+Before=hhd@USER.service hhd_local@USER.service hhd.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/python3 -I /etc/ayaneo-fan/fan.py
+# However it ends, the firmware gets the fan back. A loop that hangs is killed after five seconds
+ExecStopPost=/usr/bin/python3 -I /etc/ayaneo-fan/fan.py --release
+WatchdogSec=5
+WatchdogSignal=SIGKILL
+Restart=on-failure
+RestartSec=2
+Nice=-5
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

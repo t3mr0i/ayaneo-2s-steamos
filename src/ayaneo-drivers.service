@@ -1,0 +1,13 @@
+[Unit]
+Description=Drivers for the AYANEO 2S
+RequiresMountsFor=/home/.ayaneo-2s
+After=systemd-modules-load.service systemd-udevd.service
+OnFailure=ayaneo-repair.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash /home/.ayaneo-2s/app/src/load-drivers.sh
+
+[Install]
+WantedBy=multi-user.target

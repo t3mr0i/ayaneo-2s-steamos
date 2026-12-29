@@ -1,6 +1,6 @@
 # Findings
 
-Everything learned on one AYANEO 2S between 23 and 28 December 2026: what was wrong, what fixed it, and what did not.
+Everything learned on one AYANEO 2S between 23 and 29 December 2026: what was wrong, what fixed it, and what did not.
 
 Device: AYANEO 2S, Ryzen 7 7840U, Radeon 780M, BIOS 2.16_S20 until 28 December and 2.15_S20 since, SteamOS 3.9.10, kernel
 7.2.15-valve-stable3.9-3-1-neptune-72, HHD 4.1.12, SteamOS Manager 26.4.1, InputPlumber 0.78.0. A community setup script
@@ -28,11 +28,7 @@ number still. That is most likely the battery drain of the whole device: at a 7 
 battery supplied about 18 W.
 
 **HHD bug.** Going from more than 13 W to 9 to 13 W makes HHD 4.1.12 jump to 8 W. Its power profile service reports the
-profile "power" back to itself, which loads that profile's default. Setting the value a second time holds. The bridge in this
-project does that for you.
-
-**Range.** 25 values between 4 and 30 W, up and down, set with `steamosctl` as Steam does: each one arrived in HHD and was
-reported back correctly. Four of them hit the bug above, showed 8 W for under two seconds and were then corrected.
+profile "power" back to itself, which loads that profile's default. Setting the value a second time holds.
 
 **Graphics under load.** One short run each of vkmark's blur scene at 1920 x 1200, on the charger:
 
@@ -44,20 +40,60 @@ reported back correctly. Four of them hit the bug above, showed 8 W for under tw
 
 So 7 W leaves the GPU at its lowest clock. A fixed clock costs speed at 15 W.
 
-**Fixed GPU clock.** Steam sets it without HHD. When a change of the watts also switched HHD's power profile, HHD put the clock back
-to automatic. From its code it does the same after sleep. The bridge now listens for Steam's setting and gives it to HHD too, so HHD
-restores the right clock. Checked with 1200 MHz at 15, 11 and 25 W.
-
 **PowerTools.** The Decky plugin 2.0.3 has a profile for this chip, but its search pattern expects two spaces in the name where the
-2S reports one. It falls back to "Unknown" without a watt setting. That is just as well: the profile allows 53 W, and it would
-write to the chip next to HHD.
+2S reports one. It falls back to "Unknown" without a watt setting. That is just as well: the profile allows 53 W.
 
 ## TDP slider in Steam
 
 SteamOS Manager had no `TdpLimit1` interface for the 2S. Version 26.4.1 can take one from another service through a file in
-`/etc/steamos-manager/remotes.d`. A small user service provides it and passes the value to HHD. If you switch the TDP limit
-off in Steam, Steam sends the maximum, 30 W. HHD saves each change to its settings file, so the service watches that file and
-reports changes made in HHD's own menu to SteamOS Manager as well.
+`/etc/steamos-manager/remotes.d`. If you switch the TDP limit off in Steam, Steam sends the maximum, 30 W. Version 1 of this project
+passed the value on to HHD. Version 2 sends it to the chip itself.
+
+## Without Handheld Daemon
+
+Version 1 needed HHD for watts and fan, and it built its drivers on the system partition. Every SteamOS update removed both, and a
+new device had no way to get HHD, because its installer refuses SteamOS. Three ways out were worked out independently and compared:
+
+| | For | Against |
+|---|---|---|
+| Keep HHD, install a fixed version of it into the system image after every update | Nothing changes for current users | About 60 extra packages, 250 MB on a partition with 225 MB free, write protection off, and again after each update |
+| Own small service for each job, drivers in `/home` | Nothing on the system partition, survives updates | Has to be written and tested, HHD's menu is gone |
+| Wait for a kernel driver | The clean way | Linux 7.2 has none for this chip's power limit, and no date for one |
+
+The second won. What would have ruled it out: a driver that does not run when loaded from `/home`, or 12 W that do not arrive at the chip.
+The installer checks the watts on every device and goes back if they do not arrive.
+
+**The command.** The firmware function is `\_SB.ALIB` with function 0x0c and four values: lasting, 10 second and short peak power, and the
+skin temperature limit in watts. `src/tdp.py` builds the same bytes as HHD 4.1.12. Compared with HHD's own log for 8, 10, 12, 15 and 30 W.
+
+**Building the drivers.** `pacman --root` fills a folder with compiler and headers, `bwrap` builds in it without network. On the device: 28 seconds
+to load and unpack, one second per driver. The results have the same `srcversion` as the drivers built by DKMS. The headers for a kernel that is
+no longer the newest are still on Valve's server.
+
+**If a service dies.** Tried on the device with a fake fan: after `kill -9` the firmware has the fan after less than 0.7 s, after a hang
+after 4.9 s, and the service comes back by itself.
+
+**If the installation or the repair is cut off.** The list of modules and the copy for the repair are written before each module starts, so the device
+finishes the work at the next start or the next run. Tried on the device in a folder of its own: an empty driver file was built again, and a second
+attempt took the 220 MB from what was already loaded.
+
+## What saves power, and what does not
+
+On battery, 29 December, chip power from `power1_average`:
+
+| Limit | vkmark, frames per second | Chip | Frames per joule |
+|---|---|---|---|
+| 8 W | 1321 | 9.9 W | 133 |
+| 15 W | 2532 | 19.0 W | 133 |
+| 30 W | 3005 | 35.9 W | 84 |
+
+- **A frame limit** saves on top of the watt limit. An artificial game with fixed work per frame drew 32.6 W at 48 and 37.6 W at 60 frames per second, one run each.
+- **Even frames.** The panel runs at 60 Hz. At a limit of 40 or 45 some frames stay on screen longer than others. The panel's own timing also
+  works with a slower pixel clock, so `display` offers 48 to 60 Hz to gamescope, as Valve's own files do for the Steam Deck LCD.
+- **Processor boost off** saved nothing measurable. At 15 W it made 24 % of the frames late instead of 0.3 %. It stays on. A first test had shown half the
+  power, but its helper threads were busy waiting, which a game does not do.
+- **The scheduler `scx_lavd`** made no difference at 15 W under overload.
+- **SSD trim, PCIe, Wi-Fi and SSD power saving, compressed swap**: SteamOS already does all of it. Starting up takes 13.5 s, with nothing to gain.
 
 **15 or 30 W.** Two short runs of vkmark (blur, 1920x1200) each, GPU clock automatic, on the charger:
 
@@ -66,13 +102,9 @@ reports changes made in HHD's own menu to SteamOS Manager as well.
 | 15 W | 2762 and 2530 | about 2000 MHz | 20 and 17 W |
 | 30 W | 3258 and 3259 | 2700 MHz, its maximum | 36 and 37 W |
 
-**Processor time.** HHD rewrites its settings file about every two seconds, usually with the same content. The service used to ask
-HHD each time, which took 4.5 % of one CPU thread. It now reads the watts from the file and asks only when they changed: 3 ms in
-20 s.
-
 ## Charge limit
 
-Not installed on a real 2S yet. Built on the device, tested with a simulated battery.
+The corrected driver runs on the device. Pausing was tested with a simulated battery only.
 
 The embedded controller can pause charging (register 0x1e, 0x55 pauses, 0xaa charges). The driver `ayaneo_ec` has code for it,
 but up to Linux 7.3 it treats the 2S as an AYANEO 2 and leaves it off. Commit
@@ -80,9 +112,9 @@ but up to Linux 7.3 it treats the 2S as an AYANEO 2 and leaves it off. Commit
 by [another owner](https://github.com/ublue-os/bazzite/issues/5506), who measured 0 W into the battery while paused.
 
 SteamOS 3.9.10 ships the driver from Linux 7.2.15 unchanged: a build of that source on the device gave the same program code and
-the same source version (`0C700E8E7EC1F5A7FB529FA`) as Valve's file. So `charge` builds that source plus the correction. The new
-file goes to `updates/`, which the kernel searches first, and becomes active at the next restart. The running driver is not
-swapped, because it also controls the fan.
+the same source version (`0C700E8E7EC1F5A7FB529FA`) as Valve's file. So `charge` builds that source plus the correction. SteamOS' own
+version goes on the blacklist, and `ayaneo-drivers.service` loads the corrected one at the next start. If that one is missing, it loads
+SteamOS' version. The running driver is not swapped, because it also controls the fan.
 
 SteamOS Manager 26.4.1 takes the setting from another service (`BatteryChargeLimit1`), like the TDP slider. Steam's slider starts
 at 50 %. The controller has no percentage, only the switch, so the service does the counting. [According to the
@@ -143,6 +175,25 @@ A lead for others: on the SLIDE, [dimitriuz](https://github.com/dimitriuz/ayaneo
 found that the pad's chip takes settings such as dead zone, stick sensitivity and motor strength over a serial port. The 2S
 has a port at the same address (`ttyS2`, 0x3e8). It was not tried here, because the chip cannot tell you its current settings.
 
+## Headphone jack
+
+Found by reading, not by ear. The firmware lists two headphone jacks: pin 0x15, which can tell whether something is plugged in, and pin 0x1a, which
+cannot and which does not exist. Linux takes 0x1a for the headphones, with a volume of its own, and treats 0x15 as "line out", which shares the
+volume `Speaker+LO` with the speakers. When a plug goes into 0x15, the sound server switches to its path "headphones". That path turns
+`Speaker+LO` down to zero, and the headphones with it. It matches [reports from the AYANEO 2](https://github.com/ChimeraOS/chimeraos/issues/574), and
+[Nobara's kernel](https://github.com/Nobara-Project/rpm-sources/blob/HEAD/baseos/kernel/mainline/6.16/ayaneo-headset-fix.patch) has a correction for
+the 2S with the same sound chip (`1f66:0103`).
+
+`src/headphones.sh` tells the driver that pin 0x1a is not connected (`user_pin_configs`) and lets it look again (`reconfig`), before the desktop
+starts. Then 0x15 is the headphone jack and gets its own volume. If that does not come out, it puts the pin back.
+
+## Card reader
+
+On other handhelds with the same reader (RTS525A), cards hang for a second or two, and Valve switches the reader's power saving off for them. The 2S is
+not on that list and does not need to be, at least not this one: the driver only uses that power saving if the firmware asks for it. In more than two hours
+with an empty slot the reader never went to sleep (`runtime_suspended_time` is 0), although the driver would send it to sleep after ten seconds.
+Tried without a card.
+
 ## Joystick lights
 
 Without a driver the firmware lets the rings breathe white during sleep. `ayaneo-platform` supports the 2S and has a sleep
@@ -169,10 +220,12 @@ An earlier firmware run on the charger gave the same picture: 2620 rpm and 52 °
 Fixed speeds: 20 % is about 1500 rpm, 25 % about 1800, 30 % about 2100. The percentage the driver reports in automatic mode
 follows a different scale (61 % at 1790 rpm), so do not compare the two.
 
-In manual mode the driver keeps the last speed through normal sleep. It only switches back for hibernation. HHD writes a speed
-only when it changes, so after waking the old speed has to be written again. `src/fan-sleep.sh` does both.
+In manual mode the driver keeps the last speed through normal sleep. It only switches back for hibernation. So `ayaneo-fan-sleep.service`
+stops the fan service before every sleep, which gives the fan to the firmware, and starts it again afterwards.
 
-HHD puts the fan back to automatic when it stops. If HHD is killed hard, the fan keeps its last speed until HHD runs again.
+The curve looks at the GPU. A game that mostly works the processor would have left the fan at 54 % with the processor at 94 °C, and full speed at 95 °C
+only. So the processor counts too, less 13 degrees. That is the difference in the run at 25 W, so the fan stays as quiet as measured in ordinary
+games. A run of an hour at 30 W has not been measured.
 
 No published fan curve for the 2S turned up. Reviews measured about
 [55 dB at full speed](https://overkill.wtf/posts/ayaneo-2s-review).
@@ -270,6 +323,10 @@ of the graphics chip, and no job was waiting. At 64 ms each they would have bloc
 higher: the kernel's record held only about 240 to 300 entries then. It is larger now and read every five seconds. The sleep 19 seconds
 later took 0.2 seconds.
 
+On 29 December between 17:26 and 18:18 it counted 27 to 7873 events in a minute, again all from port 3, and never found a waiting job. The
+bursts fell into the minutes in which load tests and driver builds ran on the device, and between 17:41 and 18:17, without such work, there was none. So
+load on the chip may set them off. That is one afternoon, not a controlled test.
+
 Not known: why the signals come, and only at times. Port 3 is probably the USB-C connector `DP-2`, if the chip counts `eDP-1`, `DP-1`, `DP-2` in
 this order. The hotplug events in KDE's log fit that, but the built-in screen `eDP-1` is not ruled out.
 
@@ -284,13 +341,16 @@ for its jobs there too.
 ## Motion sensor
 
 The firmware calls it BMI0160. The driver `bmi160_i2c` reads chip id 0 and then only zeros. The driver for the BMI260,
-which some firmwares announce under that name, also reads 0, even when it goes first. The sensor or its connection may be
-broken on this device. `experiments/motion-sensor.sh` repeats the attempt and undoes itself.
+which some firmwares announce under that name, also reads 0, even when it goes first. The sensor or its connection is probably
+broken on this device.
+
+On a 2S with a working sensor the order matters. InputPlumber's profile looks for a BMI260, but both drivers claim the name, and the one for
+the BMI160 only logs a warning if it finds another chip. Then all values stay 0. So `sensor` first tries the driver for the BMI260 alone and
+switches the sensor off only if that one gets nothing either. That part has only been simulated.
 
 InputPlumber reads the sensor all the time, although it only gets zeros. Measured on the idle desktop, on battery: about 4800 interrupts
-a second from the sensor's I2C bus, all on processor 3, 9 % of one core for InputPlumber, 6.0 W for the whole device. `sensor` checks that all six values stay at
-0 and then blacklists both drivers. On the device this brought the interrupts to 0
-and InputPlumber to 2.8 %. The idle desktop then drew 5.3 W (median of 40
+a second from the sensor's I2C bus, all on processor 3, 9 % of one core for InputPlumber, 6.0 W for the whole device. Without
+both drivers the interrupts went to 0 and InputPlumber to 2.8 %. The idle desktop then drew 5.3 W (median of 40
 seconds) instead of 5.9 to 6.1 W the evening before. Not a strict comparison: the brightness was not written down the first time.
 
 ## Memory errors

@@ -1,0 +1,18 @@
+[Unit]
+Description=Put ayaneo-2s-steamos back in order after a SteamOS update
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /home/.ayaneo-2s/app/install.sh --repair
+# 75 means no connection yet. Every other error waits for the next start or for you
+RestartForceExitStatus=75
+RestartSec=60
+RestartSteps=6
+RestartMaxDelaySec=30min
+# 220 MB over a slow connection
+TimeoutStartSec=45min
+Nice=10
+IOSchedulingClass=idle

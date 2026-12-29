@@ -1,65 +1,103 @@
 #!/bin/bash
 # Stands in for system commands during tests/run.sh. State lives in $AYA_TEST_ROOT/state.
-R=$AYA_TEST_ROOT S=$R/state K=$(uname -r) C=$(basename "$0") ALL=$*
+R=$AYA_TEST_ROOT S=$R/state K=$(uname -r) C=$(basename "$0") ALL=$* B=$R/home/.ayaneo-2s/build
+FAN=$R/sys/class/hwmon/hwmon5 CHIP=$R/sys/class/hwmon/hwmon6 IIO=$R/sys/bus/i2c/devices/i2c-BMI0160:00/iio:device0
 echo "$C $*" >>"$S/calls"
 has() { grep -qx -- "$1" "$S/$2" 2>/dev/null; }
 del() { grep -vx -- "$1" "$S/$2" >"$S/$2.n"; mv "$S/$2.n" "$S/$2"; }
 writable() { [ "$(cat "$S/ro")" = disabled ] || { echo "MOCK: system partition is read-only" >&2; echo "$C $ALL" >>"$S/violations"; exit 9; }; }
 pad() { mkdir -p "$R/sys/class/hidraw/hidraw$1/device"; printf 'HID_ID=0003:000028DE:00001205\nHID_NAME=%s\n' "$2" >"$R/sys/class/hidraw/hidraw$1/device/uevent"; }
 nopad() { rm -f "$R/sys/class/hidraw/hidraw$1/device/uevent"; }
-ip_start() { echo inputplumber.service >>"$S/active"; [ -e "$S/no-pad" ] || pad 8 "Valve Software Steam Deck Controller"; mkdir -p "$R/proc/42"
-  if [ -e "$R/etc/systemd/system/inputplumber.service.d/ayaneo-haptics.conf" ]; then echo /etc/ayaneo-haptics/haptics.so; fi >"$R/proc/42/maps"; }
+jack() { printf 'Subsystem Id: 0x1f660103\nNode 0x14 [Pin Complex]\n  Control: name="Speaker Playback Switch"\nNode %s [Pin Complex]\n  Control: name="Headphone Playback Switch", index=0\n' "$1" >"$R/proc/asound/card1/codec#0"; }
+loaded() { echo "$1 1 0 - Live 0x0" >>"$R/proc/modules"; }
+start() {
+  has "$1" active || echo "$1" >>"$S/active"
+  case $1 in
+    inputplumber.service) [ -e "$S/no-pad" ] || pad 8 "Valve Software Steam Deck Controller"; mkdir -p "$R/proc/42"
+      if [ -e "$R/etc/systemd/system/inputplumber.service.d/ayaneo-haptics.conf" ]; then echo /etc/ayaneo-haptics/haptics.so; fi >"$R/proc/42/maps" ;;
+    ayaneo-fan.service) [ ! -e "$S/on-fan" ] || . "$S/on-fan"; [ -e "$S/fan-broken" ] || echo 1 >"$FAN/pwm1_enable" ;;
+    ayaneo-tdp.service) echo 30 >"$S/tdp"; [ ! -e "$S/tdp-broken" ] || del "$1" active ;;
+    hhd@*) [ "$(sed -n 's/^controllers.handheld.controller_mode.mode=//p' "$S/hhd" | tail -1)" = disabled ] || pad 7 "Steam Controller (HHD)" ;;
+  esac
+}
+stop() { del "$1" active; case $1 in inputplumber.service) nopad 8 ;; ayaneo-fan.service) echo 2 >"$FAN/pwm1_enable" ;; hhd@*) nopad 7 ;; esac; }
 case $C in
   steamos-readonly) case $1 in status) cat "$S/ro" ;; enable) echo enabled >"$S/ro" ;; disable) echo disabled >"$S/ro" ;; esac ;;
   pgrep) [ -e "$S/game" ] ;;
+  flock) [ ! -e "$S/locked" ] ;;
+  nproc) echo 1 ;;
   df) printf 'Avail\n%s\n' "$(cat "$S/free")" ;;
-  depmod | sleep) ;;
+  depmod | chown | pacman-key | sync) ;;
+  sleep) c=$R/sys/class/sound/hwC1D0 # the sound driver looks at its pins again
+    if [ -f "$c/reconfig" ] && [ -s "$c/reconfig" ]; then : >"$c/reconfig"
+      case $(cat "$c/user_pin_configs") in "0x1a 0x411111f0") [ -e "$S/pin-ignored" ] || jack 0x15 ;; "0x1a 0x0421111f") jack 0x1a ;; esac
+    fi ;;
   python3) [ ! -e "$S/no-dbus-next" ] ;;
-  sha256sum) cat >/dev/null; grep -qs good ayaneo-platform.c ayaneo-ec.c ;;
-  modinfo) case $2 in srcversion) cat "$S/ec-version" ;; alias) cat "$3" ;; esac ;;
+  sha256sum) cksum ;;
+  modinfo) case $2 in srcversion) cat "$S/ec-version" ;; vermagic) [ -s "$3" ] && [ ! -e "$S/other-kernel" ] && echo "$K SMP" ;; depends) echo led-class-multicolor ;; alias) cat "$3" ;; esac ;;
   patch) cat >/dev/null; [ ! -e "$S/patch-fails" ] && echo 'dmi*:rvn*AYANEO*:rn*AYANEO2S*:' >"$4/ayaneo-ec.c" ;;
-  make) [ -e "$S/make-fails" ] && { echo "error: no"; exit 2; }; cp "${3#M=}/ayaneo-ec.c" "${3#M=}/ayaneo-ec.ko" ;;
-  install) case $1 in -D) writable; mkdir -p "$(dirname "$5")"; cp "$4" "$5" ;; esac ;;
-  curl) [ "$4" = -o ] && { cat "$S/download" >"$5"; exit; }; d=$(mktemp -d "$S/dl.XXXX"); mkdir "$d/x"; cat "$S/download" >"$d/x/ayaneo-platform.c"; echo "evil" >"$d/x/dkms.conf"; echo m >"$d/x/Makefile"; tar cz -C "$d" x ;;
-  gcc) while [ $# -gt 0 ]; do [ "$1" = -o ] && echo haptics.so >"$2"; shift; done ;;
-  chown) ;;
+  bwrap) # only what in_build runs: make for a driver, gcc for the vibration part
+    [ -d "$B/root/src" ] || exit 9
+    case $ALL in
+      *" make "*) n=${ALL##*M=/src/}; n=${n%% *}; if has "$n" make-fails; then echo "error: no"; exit 2; fi; cp "$B/src/$n/$n.c" "$B/src/$n/$n.ko" ;;
+      *" gcc "*) echo haptics.so >"$B/src/haptics.so" ;;
+    esac ;;
+  insmod) n=$(basename "$1" .ko); if has "$n" load-fails; then echo "insmod: ERROR: $n" >&2; exit 1; fi; loaded "${n//-/_}"
+    case $n in
+      acpi_call) mkdir -p "$R/proc/acpi"; : >"$R/proc/acpi/call" ;;
+      ayaneo-platform) mkdir -p "$R/sys/class/leds/ayaneo:rgb:joystick_rings"; echo "[oem] keep off" >"$R/sys/class/leds/ayaneo:rgb:joystick_rings/suspend_mode" ;;
+      ayaneo-ec) echo ayaneo_ec >"$FAN/name"; echo "[auto] inhibit-charge" >"$R/sys/class/power_supply/BAT0/charge_behaviour" ;;
+    esac ;;
+  modprobe) case $ALL in
+      ayaneo_ec) loaded ayaneo_ec; echo ayaneo_ec >"$FAN/name" ;;
+      bmi270_i2c) [ ! -e "$S/bmi260" ] || echo 16384 >"$IIO/in_accel_z_raw" ;;
+    esac ;;
+  curl) while [ $# -gt 1 ]; do [ "$1" = -o ] && o=$2; shift; done; [ ! -e "$S/offline" ] || { echo "curl: (6) no host" >&2; exit 6; }; [ "$o" = /dev/null ] || { echo "MOCK: only Valve's packages may be downloaded" >&2; exit 9; } ;;
+  pacman-conf) case $ALL in --repo-list) echo jupiter-3.9 ;; *) echo https://example.invalid/jupiter-3.9 ;; esac ;;
   pacman)
-    [ "$1" = --config ] && shift 2
+    if [ "$1" = --config ]; then
+      while :; do case $1 in -S* | -U) break ;; esac; shift; done
+      op=$1; shift; H="$B/root/usr/lib/modules/$K/build/include/config"
+      case $op in
+        -Sy) mkdir -p "$B/root" ;;
+        -Si) echo "Version         : $(cat "$S/repo-version")" ;;
+        -Sl) echo "jupiter-3.9 linux-neptune-72-headers 9" ;;
+        -U) [ ! -e "$S/no-headers" ] || exit 1; mkdir -p "$H"; echo "$K" >"$H/kernel.release" ;;
+        -S) [ ! -e "$S/breaks-off" ] || { mkdir -p "$B/cache"; : >"$B/cache/gcc.pkg"; exit 1; }; mkdir -p "$B/root/usr/src/acpi_call-1.2.2" "$H"; echo good >"$B/root/usr/src/acpi_call-1.2.2/acpi_call.c"; case $ALL in *-headers*) echo "$K" >"$H/kernel.release" ;; esac ;;
+      esac; exit
+    fi
     op=$1; shift
     case $op in
-      -Sp) shift 3; if [ -e "$S/upgrade" ]; then cat "$S/upgrade"; fi; for p in "$@"; do has "$p" pkgs || echo "$p"; done; has pahole pkgs || echo pahole ;;
       -Qq) has "$1" pkgs ;;
-      -Q) has "$1" pkgs && echo "$1 $([ "$1" = acpi_call-dkms ] && echo 1.2.2-3 || echo 7.2-1)" ;;
-      -Qqo) echo linux-neptune-72 ;;
-      -Si) echo "Version         : $(cat "$S/repo-version")" ;;
-      -S) writable; shift 2; for p in "$@" pahole; do has "$p" pkgs || echo "$p" >>"$S/pkgs"; done
-          mkdir -p "$R/usr/lib/modules/$K/build/include/config"; echo "$K" >"$R/usr/lib/modules/$K/build/include/config/kernel.release" ;;
-      -R) writable; shift; for p in "$@"; do del "$p" pkgs; [ "$p" = acpi_call-dkms ] && del acpi_call/1.2.2 dkms; done; true ;;
+      -Q) has "$1" pkgs && echo "$1 7.2-1" ;;
+      -R) writable; shift; for p in "$@"; do del "$p" pkgs; done; true ;;
+      *) echo "MOCK: this must not touch the installed system: pacman $ALL" >&2; echo "pacman $ALL" >>"$S/violations"; exit 9 ;;
     esac ;;
   dkms)
     case $1 in
       status) grep "^$2/" "$S/dkms" 2>/dev/null | sed "s/\$/, $K, x86_64: installed/" ;;
-      install) writable; has "${2%%/*}" dkms-fail && exit 10; [ "${2%%/*}" != ayaneo-platform ] || [ -d "$R/usr/src/ayaneo-platform-${2#*/}" ] || exit 11; echo "$2" >>"$S/dkms" ;;
       remove) writable; del "$2" dkms ;;
     esac ;;
-  modprobe) case $1 in
-      acpi_call) mkdir -p "$R/proc/acpi"; : >"$R/proc/acpi/call"; echo tdp.qam.tdp=15 >>"$S/hhd" ;;
-      ayaneo-platform) mkdir -p "$R/sys/class/leds/ayaneo:rgb:joystick_rings"; echo "[oem] keep off" >"$R/sys/class/leds/ayaneo:rgb:joystick_rings/suspend_mode" ;; esac ;;
   udevadm) if [ "$1" = trigger ] && [ -e "$R/etc/udev/rules.d/90-ayaneo-led-standby.rules" ]; then echo "oem keep [off]" >"$R/sys/class/leds/ayaneo:rgb:joystick_rings/suspend_mode"; fi ;;
   systemctl)
     [ "$1" = --user ] && { shift; u=user-; } || u=''
-    case $1 in
-      is-active) shift; [ "$1" = -q ] && shift; has "$1" active ;;
-      is-enabled) if has "$2" masked; then echo masked; elif has "$2" enabled; then echo enabled; else echo disabled; fi ;;
-      mask) shift; for x in "$@"; do echo "$x" >>"$S/masked"; done ;;
-      unmask) shift; for x in "$@"; do del "$x" masked; done ;;
-      enable) shift; [ "$1" = --now ] && { now=1; shift; }; echo "$u$1" >>"$S/enabled"; [ "$1" = inputplumber.service ] && [ -n "${now:-}" ] && ip_start; true ;;
-      disable) shift; [ "$1" = --now ] && shift; del "$u$1" enabled; if [ "$1" = inputplumber.service ]; then del "$1" active; nopad 8; fi; true ;;
-      restart) [ "$2" = inputplumber.service ] && ip_start; true ;;
-      show) echo 42 ;;
+    op=$1; shift; now=''
+    case $op in
+      is-active) [ "$1" = -q ] && shift; has "$1" active ;;
+      is-enabled) if has "$1" masked; then echo masked; elif has "$1" enabled; then echo enabled; else echo disabled; fi ;;
+      mask) for x in "$@"; do echo "$x" >>"$S/masked"; done ;;
+      unmask) for x in "$@"; do del "$x" masked; done ;;
+      enable) [ "$1" = --now ] && { now=1; shift; }; for x in "$@"; do has "$u$x" enabled || echo "$u$x" >>"$S/enabled"; [ -z "$now" ] || start "$u$x"; done; true ;;
+      disable) [ "$1" = --now ] && { now=1; shift; }; for x in "$@"; do del "$u$x" enabled; [ -z "$now" ] || stop "$u$x"; done; true ;;
+      start | restart) for x in "$@"; do start "$u$x"; done; true ;;
+      show) case $ALL in *MainPID*) echo 42 ;; *) if has "$1" active; then echo ActiveState=active; else echo ActiveState=inactive; fi; echo NRestarts=0 ;; esac ;;
+      is-failed) cat "$S/failed-$1" 2>/dev/null ;;
     esac ;;
   busctl)
-    case "$*" in
+    case $ALL in
+      set-property*org.ayaneo2s.Power*) w=${ALL##* }; echo "$w" >"$S/tdp"; [ ! -e "$S/tdp-ignored" ] || w=28; echo $((w * 1200000)) >"$CHIP/power1_average" ;;
+      get-property*org.ayaneo2s.Power*) has ayaneo-tdp.service active && echo "u $(cat "$S/tdp")" ;;
+      *Metered) echo "u $(cat "$S/metered" 2>/dev/null || echo 4)" ;;
       --user*MaxChargeLevel) [ -e "$R/etc/steamos-manager/remotes.d/ayaneo-charge.toml" ] && echo "i -1" ;;
       --user*TdpLimitMax) [ -e "$R/etc/steamos-manager/remotes.d/ayaneo-tdp.toml" ] && echo "u 30" ;;
       *Enabled) if [ -e "$S/no-return" ] && [ -e "$R/etc/ayaneo-haptics/haptics.so" ]; then exit 1; fi; echo "b true" ;;
@@ -68,8 +106,10 @@ case $C in
   hhdctl)
     op=$1; shift
     case $op in
-      get) [ "$1" = tdp.qam.tdp ] && [ ! -e "$R/proc/acpi/call" ] && exit 0; sed -n "s/^$1=//p" "$S/hhd" | tail -1 ;;
+      get) has "hhd@$(id -un).service" active || exit 1; sed -n "s/^$1=//p" "$S/hhd" | tail -1 ;;
       set) for x in "$@"; do echo "$x" >>"$S/hhd"; case $x in controllers.handheld.controller_mode.mode=disabled) [ -e "$S/hhd-stuck" ] || nopad 7 ;; controllers.handheld.controller_mode.mode=*) pad 7 "Steam Controller (HHD)" ;; esac; done ;;
     esac ;;
+  steamosctl) case $1 in get-tdp-limit) cat "$S/tdp" ;; set-tdp-limit) echo "$2" >"$S/tdp" ;; esac ;;
+  journalctl) cat "$S/journal" 2>/dev/null ;;
   *) echo "MOCK: unknown command $C" >&2; exit 99 ;;
 esac

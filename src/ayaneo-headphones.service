@@ -1,0 +1,17 @@
+[Unit]
+Description=Headphone jack of the AYANEO 2S
+Before=display-manager.service sddm.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash /etc/ayaneo-headphones/headphones.sh
+TimeoutStartSec=20
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateNetwork=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Checks src/charge-limit.py and src/tdp-bridge.py without D-Bus, HHD or an AYANEO.   python3 tests/test_services.py"""
+"""Checks the three services in src/ without D-Bus or an AYANEO.   python3 tests/test_services.py"""
 import asyncio
 import importlib.util
 import os
@@ -85,69 +85,191 @@ for value in (101, -2):
     except charge.DBusError:
         ok(f"refuses {value}", service.limit, -1)
 
-bridge = load("tdp-bridge")
-bridge.STATE, hhd, asked = (tmp.name + "/missing.yml", tmp.name + "/state.yml"), [7], []
+# --- power limit ---
+tdp = load("tdp")
+CALL = tmp.name + "/proc/acpi/call"
+# What Handheld Daemon 4.1.12 sent on a 2S for the same watts, taken from its log
+for watt, data in ((30, "b16000628a0000007007d00002e307500000530750000"), (15, "b160006204e000007684200002e983a000005983a0000"), (12, "b160006803e000007b03600002ee02e000005e02e0000"),
+                   (10, "b160006c832000007e02e00002e102700000510270000"), (8, "b1600061027000007102700002e401f000005401f0000")):
+    ok(f"{watt} W: the same bytes", tdp.command(watt), "\\_SB.ALIB 0x0c " + data)
+ok("limits at 30 W", tdp.limits(30), (30, 32, 41))
+for watt in range(4, 31):
+    lasting, slow, fast = tdp.limits(watt)
+    if not (lasting == watt and lasting <= slow <= fast <= 41 and fast == int(watt * (41 / 30))):
+        ok(f"limits at {watt} W", tdp.limits(watt), "lasting <= slow <= fast <= 41")
+
+write(CALL, "0x0"), write(tmp.name + "/run/ayaneo-tdp/x", "")
 
 
-def state(entry, stamp):
-    write(tmp.name + "/state.yml", f"version: 1\ntdp:\n  other:\n    tdp: 99\n  qam:\n    boost: default\n    tdp: {entry}\n    fan:\n      mode: x\nhhd:\n  qam:\n    tdp: 1\n")
-    os.utime(tmp.name + "/state.yml", ns=(stamp, stamp))
+def sent():
+    with open(CALL) as f:
+        return f.read()
 
 
-state(7, 1)
-ok("finds the watts in HHD's file", bridge.saved(), "7")
+power = tdp.TdpLimit1()
+ok("starts at 30 W", power.watt, 30)
+power.TdpLimit = 12
+ok("sends the limit", sent(), tdp.command(12))
+ok("tells SteamOS", power.sent, [{"TdpLimit": 12}])
+ok("keeps it for a restart of the service", tdp.load(), 12)
+for value in (3, 31, 0, -1, 2**32 - 1, 12.0, True, "12", "12\n\\_SB.PCI0", None):
+    write(CALL, "untouched")
+    try:
+        power.TdpLimit = value
+        ok(f"refuses {value!r}", False, True)
+    except tdp.DBusError:
+        ok(f"refuses {value!r}", (sent(), power.watt), ("untouched", 12))
+for text in ("99", "nonsense", ""):
+    write(tdp.KEEP, text)
+    ok(f"stored value {text!r} means 30 W", tdp.load(), 30)
 
 
-async def follow():
-    async def current(_):
-        asked.append(1)
-        return hhd[0]
+class Refusing:
+    """The firmware answers every call with an error."""
+    def __init__(self, *_):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        pass
+
+    def write(self, _):
+        pass
+
+    def read(self):
+        return "Error: AE_NOT_FOUND\0"
+
+
+tdp.open = Refusing
+try:
+    power.TdpLimit = 20
+    ok("reports an error of the firmware", False, True)
+except tdp.DBusError:
+    ok("reports an error of the firmware", power.watt, 12)
+del tdp.open
+
+
+async def wake():
+    slept, cable, calls = [0.0], ["0"], []
 
     async def pause(_, real=asyncio.sleep):
-        await real(0.005)
+        await real(0.002)
 
-    bridge.current, bridge.asyncio = current, types.SimpleNamespace(**{**vars(asyncio), "sleep": pause})
-    tdp = bridge.TdpLimit1(4, 30, 7)
-    task = asyncio.create_task(tdp.follow())
-    await asyncio.sleep(0.05)
-    ok("same value, no message", tdp.sent, [])
-    state(7, 2)
-    await asyncio.sleep(0.05)
-    ok("file rewritten without a change: HHD is not asked again", len(asked), 1)
-    hhd[0] = 12
-    state(12, 3)
-    await asyncio.sleep(0.05)
-    ok("a change in HHD reaches SteamOS once", tdp.sent, [{"TdpLimit": 12}])
-    async with tdp.lock:
-        hhd[0] = 8
-        state("default", 4)
-        await asyncio.sleep(0.05)
-        ok("keeps out while Steam sets a value", tdp.now, 12)
-    await asyncio.sleep(0.05)
-    ok("and catches up afterwards", tdp.now, 8)
+    tdp.asyncio = types.SimpleNamespace(**{**vars(asyncio), "sleep": pause})
+    tdp.asleep, tdp.plugged, tdp.send = (lambda: slept[0]), (lambda: cable[0]), calls.append
+    task = asyncio.create_task(power.watch())
+    await asyncio.sleep(0.03)
+    ok("nothing happened: sends nothing", calls, [])
+    slept[0] = 3600.0
+    await asyncio.sleep(0.03)
+    ok("after sleep: sends the limit once more", calls, [12])
+    cable[0] = "1"
+    await asyncio.sleep(0.03)
+    ok("charger plugged in: once more", calls, [12, 12])
     task.cancel()
 
 
-asyncio.run(follow())
+asyncio.run(wake())
+
+# --- fan ---
+fan = load("fan")
+standard = fan.curve(fan.DEFAULT)
+for text, good in ((fan.DEFAULT, True), ("40:25 60:30 75:55 90:85", True), ("40:20 90:100", False), ("40:25 60:29 75:55 90:85", False), ("40:25 60:30 80:85", False), ("40:0 90:100", False), ("40:19 90:100", False), ("50:30", False), ("50:30 40:100", False), ("40:50 60:30 90:100", False),
+                   ("40:20 95:100", False), ("40:20 90:84", False), ("40:20 90:101", False), ("nonsense", False), ("", False), ("40:20:3 90:100", False)):
+    try:
+        fan.curve(text)
+        ok(f"curve {text!r}", True, good)
+    except ValueError:
+        ok(f"curve {text!r} refused", False, good)
+write(tmp.name + "/etc/ayaneo-fan/curve", "# comment\n40:30 60:55\n90:100 # end\n")
+ok("reads the file with comments", fan.load(), [(40, 30), (60, 55), (90, 100)])
+write(tmp.name + "/etc/ayaneo-fan/curve", "40:0 90:0\n")
+ok("a curve that stops the fan: uses its own", fan.load(), standard)
 
 
-def signal(interface=bridge.GPU, **props):
-    return types.SimpleNamespace(message_type=4, member="PropertiesChanged", body=[interface, {k: types.SimpleNamespace(value=v) for k, v in props.items()}, []])
+def after(seconds, gpu, cpu=45, start=(45, 45)):
+    control = fan.Control(standard)
+    control.step(*start, 0)
+    speeds = [control.step(gpu, cpu, 1) for _ in range(seconds)]
+    return speeds
 
 
-async def gpu():
-    clock, key = bridge.GpuClock(), "tdp.amd_energy.gpu_freq"
-    ok("no wish, nothing for HHD", clock.setting(), None)
-    clock.heard(signal("some.other.Interface", GpuPerformanceLevel="manual"))
-    ok("ignores other settings", clock.want, {})
-    clock.heard(signal(GpuPerformanceLevel="manual"))
-    ok("waits for the clock", clock.setting(), None)
-    clock.heard(signal(ManualGpuClock=1200))
-    ok("fixed clock", clock.setting(), [f"{key}.mode=manual", f"{key}.manual.frequency=1200"])
-    clock.heard(signal(GpuPerformanceLevel="auto"))
-    ok("back to automatic", clock.setting(), [f"{key}.mode=auto"])
+ok("settles on the point below 62 degrees", after(60, 62)[-1], 44)
+ok("80 degrees or more: 85 %", after(60, 81)[-1], 85)
+ok("90 degrees: full speed at once", after(1, 90)[-1], 100.0)
+ok("processor at 100 degrees for a while: full speed", after(20, 60, 100)[-1], 100.0)
+ok("an ordinary game, processor 13 degrees hotter: as quiet as the GPU allows", after(60, 60, 73)[-1], after(60, 60, 45)[-1])
+ok("processor at 90 degrees counts, even if the GPU is cool", after(60, 60, 90)[-1], 66)
+hot = fan.Control(standard)
+hot.step(68, 94, 0)
+near = [hot.step(68, 94 + (n % 20 > 9) * 2, 1) for n in range(200)][100:]
+ok("processor around 95 degrees: no howling up and down", max(near) - min(near) <= 15, True)
+ok("one second of 100 degrees at the processor: not yet", after(1, 60, 100)[-1] < 40, True)
+ok("never below 20 %", min(after(120, 20, 20, (85, 85))) >= 20, True)
+ok("speeds up by at most 2.5 % a second", max(b - a for a, b in zip(after(60, 85), after(60, 85)[1:])) <= 2.5, True)
+control = fan.Control(standard)
+control.step(50, 50, 0)
+hunting = {round(control.step(t, 50, 1)) for t in [51, 49, 51, 49, 51, 49] * 5}
+ok("a temperature on the edge does not make it hunt", hunting, {30})
+
+for number, name in enumerate(("ayaneo_ec", "amdgpu", "k10temp")):
+    write(f"{tmp.name}/sys/class/hwmon/hwmon{number}/name", name + "\n")
+    write(f"{tmp.name}/sys/class/hwmon/hwmon{number}/temp1_input", "50000\n")
+FAN = tmp.name + "/sys/class/hwmon/hwmon0"
+write(FAN + "/pwm1_enable", "2\n"), write(FAN + "/pwm1", "0\n")
 
 
-asyncio.run(gpu())
+class Done(Exception):
+    pass
+
+
+def seconds(count, during=lambda n: None):
+    left = [count]
+
+    def tick(_):
+        left[0] -= 1
+        during(count - left[0])
+        if left[0] <= 0:
+            raise Done
+    fan.time = types.SimpleNamespace(sleep=tick, monotonic=lambda: float(count - left[0]))
+    try:
+        fan.run()
+    except Done:
+        pass
+
+
+seconds(3)
+ok("takes the fan over", (fan.read(FAN + "/pwm1_enable"), fan.read(FAN + "/pwm1")), ("1", str(round(30 * 2.55))))
+seconds(4, lambda n: write(FAN + "/pwm1_enable", "2") if n == 1 else None)
+ok("takes it back if something else let go of it", fan.read(FAN + "/pwm1_enable"), "1")
+write(FAN + "/pwm1", "7")
+seconds(2)
+ok("writes the speed again if the controller lost it", fan.read(FAN + "/pwm1"), str(round(30 * 2.55)))
+real, tries = fan.write, []
+
+
+def flaky(path, value):
+    tries.append(path)
+    if len(tries) < 3:
+        raise OSError("the controller does not answer")
+    real(path, value)
+
+
+fan.write, fan.time = flaky, types.SimpleNamespace(sleep=lambda _: None)
+fan.release()
+fan.write = real
+ok("--release tries again if the controller does not answer", (len(tries), fan.read(FAN + "/pwm1_enable")), (3, "2"))
+write(FAN + "/pwm1_enable", "1")
+fan.release()
+ok("--release gives it to the firmware", fan.read(FAN + "/pwm1_enable"), "2")
+os.remove(tmp.name + "/sys/class/hwmon/hwmon1/temp1_input")
+try:
+    seconds(3)
+    ok("unreadable temperature ends the service, so systemd releases the fan", False, True)
+except OSError:
+    ok("unreadable temperature ends the service, so systemd releases the fan", True, True)
+
 print(f"{failed} FAILED" if failed else "ALL OK")
 sys.exit(failed > 0)

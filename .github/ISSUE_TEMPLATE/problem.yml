@@ -1,0 +1,29 @@
+name: Something does not work
+description: Tell us what happened. The report of ayaneo-doctor answers most questions we would ask.
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      placeholder: "For example: after the last SteamOS update the TDP slider in Steam is gone."
+    validations:
+      required: true
+  - type: dropdown
+    id: when
+    attributes:
+      label: Since when?
+      options:
+        - since I installed this package
+        - since a SteamOS update
+        - since something else changed
+        - I cannot say
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: Run `./ayaneo-doctor --report` in the folder of this package and paste the file ayaneo-report.txt here. It leaves out names, addresses and serial numbers. Look through it before you send it.
+      render: text
+    validations:
+      required: true

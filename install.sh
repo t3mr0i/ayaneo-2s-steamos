@@ -1,31 +1,36 @@
 #!/bin/bash
 # Makes an AYANEO 2S behave like a Steam Deck under SteamOS. See README.md.
 #   ./install.sh --check                       look at the device, change nothing (no sudo)
-#   sudo ./install.sh                          install every module that fits
-#   sudo ./install.sh vibration fan            install only these modules
-#   sudo ./install.sh --uninstall [module ...] undo, newest layer first
+#   ./install.sh                               install or update everything that fits, asks for your password
+#   ./install.sh vibration fan                 install only these modules
+#   ./install.sh --uninstall [module ...]      undo, newest layer first
+#   ./ayaneo-doctor                            something does not work? This finds out what
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-MODULES="tdp leds slider controller vibration fan charge standby sensor"
-MODE=install PICK='' STRENGTH=''
+MODULES="controller tdp vibration fan charge leds standby sensor display headphones"
+MODE=install PICK='' STRENGTH='' ARGS=("$@")
 
-usage() { sed -n '2,6s/^# \{0,1\}//p' "$0"; echo "Modules: $MODULES"; echo "Option:  --vibration-strength 0-100   0 is off, default 7 (asks if you run it in a terminal)"; }
+usage() { sed -n '2,7s/^# \{0,1\}//p' "$0"; echo "Modules: $MODULES"; echo "Option:  --vibration-strength 0-100   0 is off, default 7 (asks if you run it in a terminal)"; }
 while [ $# -gt 0 ]; do
   case $1 in
     --check) MODE=check ;;
     --uninstall) MODE=remove ;;
+    --repair) MODE=repair ;;   # used by ayaneo-repair.service after a SteamOS update
     --vibration-strength) STRENGTH=${2:-}; shift; [[ $STRENGTH =~ ^([0-9]|[1-9][0-9]|100)$ ]] || { usage; exit 2; } ;;
     -h | --help) usage; exit 0 ;;
+    slider) PICK="$PICK tdp" ;;   # one module since version 2
     *) case " $MODULES " in *" $1 "*) PICK="$PICK $1" ;; *) echo "Unknown argument: $1"; usage; exit 2 ;; esac ;;
   esac
   shift
 done
 
 . "$HERE/lib/common.sh"
+. "$HERE/lib/drivers.sh"
 for m in $MODULES; do . "$HERE/modules/$m.sh"; done
 
 preflight
-[ -n "$PICK" ] || PICK=$MODULES
+[ "$MODE" != repair ] || PICK=$(cat "$T$BASE/modules" 2>/dev/null)
+[ -n "$PICK" ] || [ "$MODE" = repair ] || PICK=$MODULES
 if [ "$MODE" = check ]; then
   for m in $MODULES; do
     case " $PICK " in *" $m "*) ;; *) continue ;; esac
@@ -35,31 +40,111 @@ if [ "$MODE" = check ]; then
   exit 0
 fi
 
-[ "$EUID" = 0 ] || [ -n "$T" ] || die "please run this with sudo"
-no_game
-mkdir -p "$ST" && exec > >(tee -a "$ST/install.log") 2>&1
+if [ "$EUID" != 0 ] && [ -z "$T" ]; then
+  [ -t 0 ] || die "please run this in a terminal, it needs your password"
+  if passwd -S 2>/dev/null | grep -q ' NP '; then
+    info "SteamOS has no password yet, but needs one for installing. Choose one now and keep it in mind."
+    passwd || die "no password set, nothing was changed"
+  fi
+  exec sudo bash "$HERE/install.sh" ${ARGS[@]+"${ARGS[@]}"}
+fi
+umask 022
+exec 9>"$T/run/ayaneo-2s.lock" && flock -n 9 || die "the script is already running, for example the repair after a SteamOS update. Try again in a few minutes."
+[ "$MODE" = repair ] || no_game
+mkdir -p "$ST" && exec > >(trap '' INT TERM HUP; exec tee -a "$ST/install.log") 2>&1
 date "+==== %Y-%m-%d %H:%M:%S $MODE:$PICK"
 RO_BEFORE=$(steamos-readonly status 2>/dev/null)
-trap 'protect_root; [ -n "$T" ] || chown -R "$U:" "$ST"' EXIT
+finish() {
+  if [ "$MODE" = repair ] && [ "$1" -ge 75 ]; then build_done keep; else build_done; fi
+  protect_root; [ -n "$T" ] || [ "$MODE" = repair ] || chown -Rh "$U:" "$ST"
+}
+trap 'finish $?' EXIT
+trap 'trap "" INT TERM HUP; keep_list; say "Interrupted. Run the same command again, it finishes the rest."; exit 130' INT TERM HUP
+
+# --- what is installed, and a copy of this script that only root can change. The repair after a SteamOS update runs that copy ---
+# Both are written before the work starts. So the device puts itself in order even if somebody pulls the plug in the middle.
+listed() { grep -qsw "$1" "$T$BASE/modules"; }
+note() { # add|drop MODULE
+  local m l=''
+  for m in $MODULES; do
+    if [ "$m" = "$2" ]; then [ "$1" = drop ] || l="$l $m"; elif listed "$m"; then l="$l $m"; fi
+  done
+  [ ! -d "$T$BASE" ] || echo "$l" >"$T$BASE/modules"
+}
+store_copy() {
+  local a=$T/home/.ayaneo-2s/app
+  base_dir
+  [ "$HERE" != "$a" ] || return 0
+  rm -rf "$T/home/.ayaneo-2s/app.new"; mkdir -p "$a.new"
+  cp -R "$HERE/VERSION" "$HERE/install.sh" "$HERE/ayaneo-doctor" "$HERE/lib" "$HERE/modules" "$HERE/src" "$a.new/" || die "could not store a copy for the repair after SteamOS updates"
+  [ -n "$T" ] || chown -R root:root "$a.new"
+  chmod -R u=rwX,go=rX "$a.new"
+  rm -rf "$T/home/.ayaneo-2s/app"; mv "$a.new" "$a"
+}
+clear_all() { # nothing is installed any more
+  build_done
+  systemctl disable ayaneo-drivers.service 2>/dev/null
+  rm -f "$T/etc/systemd/system/ayaneo-drivers.service" "$T/etc/systemd/system/ayaneo-repair.service" "$T/etc/modprobe.d/ayaneo-ec.conf"
+  rm -rf "$T/home/.ayaneo-2s/app" "$T/home/.ayaneo-2s/drivers" "$T/home/.ayaneo-2s/state"
+  rm -f "$T/home/.ayaneo-2s/modules" "$T/home/.ayaneo-2s/wanted"; rmdir "$T/home/.ayaneo-2s" 2>/dev/null
+}
 
 ORDER=$MODULES
-[ "$MODE" = remove ] && ORDER="sensor standby charge fan vibration controller slider leds tdp"
-SUMMARY='' BAD=0
+[ "$MODE" = remove ] && ORDER="headphones display sensor standby leds charge fan vibration tdp controller"
+# Handheld Daemon comes back together with tdp's removal, and it runs the fan too
+if [ "$MODE" = remove ] && [ -s "$ST/hhd-before" ] && listed fan && [[ " $PICK " = *" tdp "* && " $PICK " != *" fan "* ]]; then
+  PICK="$PICK fan"; info "Handheld Daemon takes over again and controls the fan as well, so the fan curve goes too"
+fi
+[ "$MODE" != install ] || store_copy
+SUMMARY='' BAD=0 LATER=''
 for m in $ORDER; do
   case " $PICK " in *" $m "*) ;; *) continue ;; esac
+  if [ "$MODE" = repair ]; then
+    [ "$("${m}_state")" != installed ] || continue
+    action=install
+  else action=$MODE; fi
   say "$m: $("${m}_about")"
-  if [ "$MODE" = install ] && ! why=$("${m}_check" 2>&1); then
-    res="skipped: $(echo "$why" | xargs)"; BAD=1
-  elif ("${m}_$MODE"); then res=ok
-  else res="FAILED, see above"; BAD=1; fi
-  protect_root; info "$res"
+  rc=0
+  if [ "$action" = install ] && ! why=$("${m}_check" 2>&1); then res="skipped: $(echo "$why" | xargs)"; BAD=1
+  else
+    had=''; listed "$m" && had=1
+    [ "$MODE" != install ] || note add "$m"
+    ("${m}_$action"); rc=$?
+    if [ "$MODE" = remove ] && [ $rc = 0 ]; then note drop "$m"
+    elif [ "$MODE" = install ] && [ $rc != 0 ] && [ -z "$had" ]; then note drop "$m"; fi
+    keep_list
+    case $rc in
+      0) res=ok ;;
+      75) res="no connection to the internet, try again later"; BAD=1 LATER=1 ;;
+      *) res="FAILED, see above"; BAD=1 ;;
+    esac
+  fi
+  info "$res"
   SUMMARY="$SUMMARY$(printf '%-11s %s' "$m" "$res")"$'\n'
 done
+
+[ $BAD = 1 ] || rm -f "$T/home/.ayaneo-2s/state/failed"
+if [ "$MODE" = repair ]; then
+  # The drivers of the kernel before stay, SteamOS can go back to it. Older ones go
+  n=0
+  # shellcheck disable=SC2012
+  for d in $(ls -1t "$T$BASE/drivers"); do
+    [ "$d" != "$KVER" ] && n=$((n + 1)) && [ $n -gt 1 ] && rm -rf "$T/home/.ayaneo-2s/drivers/${d:?}"
+  done
+elif ! grep -qs '[a-z]' "$T$BASE/modules"; then
+  clear_all
+  [ "$MODE" != remove ] || old_parts_remove
+fi
 keep_list
 
-say "Summary ($MODE)"; printf '%s' "$SUMMARY"
-echo "Write protection: $(steamos-readonly status 2>/dev/null). Log: $ST/install.log"
-# controller, standby and sensor work at once, everything else is only proven after a full restart
-[ "$MODE" = install ] && [ $BAD = 0 ] && [ -n "$(echo " $PICK " | sed 's/ controller / /; s/ standby / /; s/ sensor / /' | xargs)" ] &&
-  echo "Shut the device down completely once and switch it on again, then try it."
+say "Summary ($MODE)"; printf '%s' "${SUMMARY:-everything was in order$'\n'}"
+if [ "$MODE" = repair ]; then
+  [ -z "$LATER" ] || exit 75
+  exit $BAD
+fi
+echo "Log: $ST/install.log"
+if [ "$MODE" = install ] && [ $BAD = 0 ]; then
+  case " $PICK " in *" charge "* | *" tdp "* | *" leds "* | *" headphones "*) echo "Shut the device down completely once and switch it on again, then try it. If something is wrong: ./ayaneo-doctor" ;; esac
+fi
+[ $BAD = 0 ] || echo "Something did not work. ./ayaneo-doctor shows what, and writes a report without personal data that you can attach to an issue."
 exit $BAD

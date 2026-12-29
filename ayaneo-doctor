@@ -1,0 +1,358 @@
+#!/usr/bin/python3 -I
+"""Finds out what does not work on an AYANEO 2S with SteamOS. Changes nothing and needs no password.
+
+  ./ayaneo-doctor            look at everything, say what is wrong and what helps
+  ./ayaneo-doctor --test     the same, then check for ten seconds that the chip obeys the power limit. Close your game first
+  ./ayaneo-doctor --report   the same as plain text in a file, without personal data, to attach to an issue
+"""
+import glob
+import ipaddress
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+ROOT = os.environ.get("AYA_TEST_ROOT", "")
+HERE = os.path.dirname(os.path.realpath(__file__))
+GOOD, NOTE, BAD = "ok", "note", "PROBLEM"
+AGAIN = "Run ./install.sh again"
+results = []
+
+
+def read(path, default=""):
+    try:
+        with open(ROOT + path, errors="replace") as f:
+            return f.read().strip("\0\n ")
+    except OSError:
+        return default
+
+
+def number(path, default=None):
+    text = read(path)
+    return int(text) if text.lstrip("-").isdigit() else default
+
+
+def run(*cmd, seconds=15):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=seconds, errors="replace").stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def say(kind, topic, text, help=""):
+    results.append((kind, topic, text, help))
+
+
+def hwmon(name):
+    for path in glob.glob(ROOT + "/sys/class/hwmon/hwmon*/name"):
+        path = path[len(ROOT):]
+        if read(path) == name:
+            return os.path.dirname(path)
+    return None
+
+
+def service(name):
+    """(active, enabled, restarts)"""
+    out = dict(line.split("=", 1) for line in run("systemctl", "show", name, "-p", "ActiveState", "-p", "UnitFileState", "-p", "NRestarts").splitlines() if "=" in line)
+    return out.get("ActiveState") == "active", out.get("UnitFileState") == "enabled", int(out.get("NRestarts") or 0)
+
+
+def installed():
+    return read("/home/.ayaneo-2s/modules").split()
+
+
+def device():
+    model = read("/sys/class/dmi/id/product_name")
+    if model != "AYANEO 2S":
+        say(BAD, "Device", f"this is a {model or 'unknown device'}, not an AYANEO 2S", "This package only fits the AYANEO 2S")
+        return False
+    release = dict(re.findall(r'^(\w+)="?([^"\n]*)"?$', read("/etc/os-release"), re.M))
+    if release.get("ID") != "steamos":
+        say(BAD, "System", f"{release.get('PRETTY_NAME', 'unknown')}, not SteamOS", "This package only fits SteamOS")
+        return False
+    say(GOOD, "System", f"SteamOS {release.get('VERSION_ID', '?')}, build {release.get('BUILD_ID', '?')}, kernel {os.uname().release}")
+    bios = read("/sys/class/dmi/id/bios_version")
+    if "s2idle" in read("/sys/power/mem_sleep") and os.path.exists(ROOT + "/sys/power/suspend_stats/last_hw_sleep") and not bios.startswith("2.16"):
+        say(GOOD, "BIOS", bios)
+    else:
+        say(BAD if bios.startswith("2.16") else NOTE, "BIOS", f"{bios}: with version 2.16 the chip stays half awake during sleep and drains the battery",
+            "Shut the device down instead of letting it sleep, or read the section Sleep in the README")
+    return True
+
+
+def package():
+    here, there = "", read("/home/.ayaneo-2s/app/VERSION")
+    try:
+        with open(HERE + "/VERSION") as f:
+            here = f.read().strip()
+    except OSError:
+        pass
+    if there and here and there != here:
+        say(BAD, "Package", f"version {there} is installed, this folder has {here}", AGAIN)
+    elif there:
+        say(GOOD, "Package", f"version {there}")
+
+
+def modules():
+    have = installed()
+    if not have:
+        say(BAD, "Package", "not installed, or installed by version 1", AGAIN)
+    lines = [line.split(None, 1) for line in run("bash", HERE + "/install.sh", "--check", seconds=40).splitlines()]
+    for name, rest in (line for line in lines if len(line) == 2):
+        state, about = rest[:14].strip(), rest[14:].strip()  # the columns of install.sh --check
+        if state == "installed" or state == "not needed":
+            say(GOOD, f"Module {name}", state)
+        elif state == "cannot run":
+            say(BAD if name in have else NOTE, f"Module {name}", about, AGAIN if name in have else "")
+        elif state == "needs restart":
+            say(BAD, f"Module {name}", state, "Shut the device down completely and switch it on again")
+        elif state == "driver missing":
+            say(BAD, f"Module {name}", "its driver is not loaded", "After a SteamOS update the driver is built again as soon as there is an internet connection. "
+                "Wait three minutes, then look again. If it stays: " + AGAIN)
+        elif name in have or state == "outdated":
+            say(BAD, f"Module {name}", state, AGAIN)
+        else:
+            say(NOTE, f"Module {name}", state)
+
+
+def services():
+    for module, name, what in (("tdp", "ayaneo-tdp", "power limit"), ("fan", "ayaneo-fan", "fan curve"), ("charge", "ayaneo-charge-limit", "charge limit"),
+                               ("standby", "ayaneo-standby-guard", "falling asleep"), ("controller", "inputplumber", "controller")):
+        if module not in installed():
+            continue
+        active, enabled, restarts = service(name + ".service")
+        if not active:
+            say(BAD, "Service", f"the service for the {what} does not run", f"sudo systemctl restart {name}, then look again")
+        elif restarts > 3:
+            say(NOTE, "Service", f"the service for the {what} had to start again {restarts} times", "Please report this")
+    if service("ayaneo-repair.service")[0] or run("systemctl", "is-active", "ayaneo-repair.service") == "activating":
+        say(NOTE, "Repair", "is running right now, after a SteamOS update", "Wait a few minutes, then look again")
+    elif run("systemctl", "is-failed", "ayaneo-repair.service") == "failed":
+        say(BAD, "Repair", "failed after the last SteamOS update", "Get the newest version with git pull, then " + AGAIN[0].lower() + AGAIN[1:])
+
+
+def owners():
+    """Two programs for the same thing fight each other."""
+    user = os.environ.get("USER", "deck")
+    for name in (f"hhd@{user}.service", f"hhd_local@{user}.service", "hhd.service"):
+        if service(name)[0] and {"tdp", "fan"} & set(installed()):
+            say(BAD, "Handheld Daemon", "runs next to this package, both set watts and fan", f"sudo systemctl disable --now {name}")
+    plugins = os.path.expanduser("~/homebrew/plugins")
+    if os.path.isdir(plugins + "/Fantastic") and "fan" in installed():
+        say(NOTE, "Decky plugin Fantastic", "can take the fan away from this package", "Do not use both. Remove the plugin, or: ./install.sh --uninstall fan")
+    for name in ("PowerTools", "SimpleDeckyTDP"):
+        if os.path.isdir(f"{plugins}/{name}"):
+            say(NOTE, f"Decky plugin {name}", "can also change watts and clocks", "Use only Steam's own slider for watts")
+
+
+def power():
+    limit = run("busctl", "get-property", "org.ayaneo2s.Power", "/org/ayaneo2s/Power", "com.steampowered.SteamOSManager1.TdpLimit1", "TdpLimit").split()
+    slider = run("steamosctl", "get-tdp-limit")
+    if limit and slider:
+        say(GOOD, "Power limit", f"{limit[-1]} W, Steam's slider is connected")
+    elif limit and not run("steamosctl", "--help"):
+        say(NOTE, "Power limit", f"{limit[-1]} W. Whether Steam sees it is unknown, the program steamosctl is missing")
+    elif limit:
+        say(BAD, "Power limit", "works, but Steam does not see it", "Switch to desktop mode and back, or restart the device")
+    gpu = read("/sys/class/drm/card0/device/power_dpm_force_performance_level")
+    if gpu == "manual":
+        say(NOTE, "Graphics clock", "fixed by hand, which slows many games down", "Performance menu in Steam, switch off the manual GPU clock")
+
+
+def fan():
+    path = hwmon("ayaneo_ec")
+    if not path:
+        say(BAD, "Fan", "SteamOS' fan driver is not loaded. The firmware cools the device", AGAIN)
+        return
+    rpm, mode = number(path + "/fan1_input"), read(path + "/pwm1_enable")
+    if not rpm:  # the controller of the fan sometimes answers with an error once
+        time.sleep(1)
+        rpm, mode = number(path + "/fan1_input"), read(path + "/pwm1_enable")
+    chip = (number((hwmon("k10temp") or "") + "/temp1_input", 0) or 0) / 1000
+    who = "this package" if mode == "1" else "the firmware"
+    if rpm is None:
+        say(NOTE, "Fan", "its speed cannot be read right now", "Look again in a minute")
+    elif rpm < 500:
+        say(BAD, "Fan", f"turns at {rpm} rpm, {chip:.0f} °C, controlled by {who}", "Switch the device off and let it cool down. If the fan stays silent after a restart, it needs repair")
+    elif mode != "1" and "fan" in installed():
+        say(BAD, "Fan", f"{rpm} rpm, but the firmware controls it, not the quiet curve", "sudo systemctl restart ayaneo-fan")
+    else:
+        say(GOOD if chip < 95 else NOTE, "Fan", f"{rpm} rpm at {chip:.0f} °C, controlled by {who}", "" if chip < 95 else "Very hot. Check that nothing covers the vents")
+
+
+def controller():
+    names = [re.search(r"^HID_NAME=(.*)$", read(p[len(ROOT):]), re.M) for p in glob.glob(ROOT + "/sys/class/hidraw/hidraw*/device/uevent")]
+    deck = [n[1] for n in names if n and ("Steam Deck" in n[1] or "Steam Controller" in n[1])]
+    if deck:
+        say(GOOD, "Controller", "Steam sees a " + deck[0].replace("Valve Software ", ""))
+    else:
+        say(BAD, "Controller", "Steam sees no Steam Deck controller", "sudo systemctl restart inputplumber. If that does not help: " + AGAIN)
+
+
+def headphones():
+    state = run("bash", HERE + "/src/headphones.sh", "--state")
+    if state == "wrong":
+        say(BAD, "Headphone jack", "almost silent, SteamOS turns the volume of the wrong jack", "Restart the device if you have just installed this package. Otherwise: " + AGAIN)
+    elif state == "fixed":
+        say(GOOD, "Headphone jack", "has its own volume")
+
+
+def motion():
+    if "blacklist bmi270_i2c" in read("/etc/modprobe.d/ayaneo-silent-sensor.conf"):
+        say(NOTE, "Motion sensor", "gave no values with either driver, so motion control does not work", "Nothing software can repair. If the device is under warranty, that is a reason to use it")
+    elif found := glob.glob(ROOT + "/sys/bus/i2c/devices/i2c-BMI0160:00/iio:device*/in_accel_z_raw"):
+        folder = os.path.dirname(found[0])[len(ROOT):]
+        works = any(number(f"{folder}/in_accel_{axis}_raw", 0) for axis in "xyz")
+        say(GOOD if works else BAD, "Motion sensor", "delivers values" if works else "answers only zeros", "" if works else AGAIN)
+    else:
+        say(NOTE, "Motion sensor", "no driver runs it", AGAIN)
+
+
+def battery():
+    b = next(iter(glob.glob(ROOT + "/sys/class/power_supply/BAT*")), "")[len(ROOT):]
+    if not b:
+        say(BAD, "Battery", "not found", "Shut down, hold the power button for 15 seconds, start again")
+        return
+    full = number(b + "/energy_full") or number(b + "/charge_full") or 0
+    design = number(b + "/energy_full_design") or number(b + "/charge_full_design") or 0
+    cycles, health = number(b + "/cycle_count", 0), 100 * full / design if design else 0
+    text = f"{read(b + '/capacity')} %, {read(b + '/status')}, {health:.0f} % of its original capacity" + (f" after {cycles} cycles" if cycles else "")
+    say(NOTE if health and health < 70 else GOOD, "Battery", text, "The battery is worn out" if health and health < 70 else "")
+
+
+def sleep():
+    good, failed = number("/sys/power/suspend_stats/success", 0), number("/sys/power/suspend_stats/fail", 0)
+    text = f"{good} times since the start" + (f", {failed} more attempts were broken off" if failed else "")
+    deep = number("/sys/power/suspend_stats/last_hw_sleep", 0) / 1e6
+    if good and deep < 5:
+        say(NOTE, "Sleep", text + ". Last time the chip did not reach deep sleep", "Normal if you woke it at once. Otherwise please report this")
+    elif good or failed:
+        say(NOTE if failed > good else GOOD, "Sleep", text + (f". The last deep sleep lasted {deep / 60:.0f} minutes" if deep >= 60 else ""),
+            "Please report this" if failed > good else "")
+
+
+def health():
+    repaired = sum(number(p[len(ROOT):], 0) for p in glob.glob(ROOT + "/sys/devices/system/machinecheck/machinecheck0/umc_*/misc_umc/error_count"))
+    if repaired:
+        say(NOTE if repaired > 100 else GOOD, "Memory", f"{repaired} repaired transfer errors since the start" + ("" if repaired > 100 else ", harmless"), "Many. If games crash, the memory may be faulty" if repaired > 100 else "")
+    try:
+        space = os.statvfs(ROOT + "/home")
+        left = space.f_bavail * space.f_frsize / 1e9
+        say(GOOD if left > 5 else BAD, "Storage", f"{left:.0f} GB free", "" if left > 5 else "Steam and the repair after updates need room. Delete a game")
+    except OSError:
+        pass
+    trouble = run("journalctl", "-b", "_TRANSPORT=kernel", "-o", "cat", "--no-pager", "-g", "GPU reset begin|ring .* timeout|Out of memory: Killed|I/O error")
+    for text, what in (("GPU reset|ring ", "the graphics chip hung"), ("Out of memory", "the memory was full and a program was ended"), ("I/O error", "a disk or card had read errors")):
+        if n := len(re.findall(text, trouble)):
+            say(NOTE, "Since the start", f"{what} ({n} messages)", "Please report this if it happens again")
+
+
+def test():
+    """At a limit of 8 W the chip may take about 10 W, however much there is to do."""
+    if run("pgrep", "-f", "reaper SteamLaunch"):
+        say(NOTE, "Test", "left out, a game is running")
+        return
+    before = re.search(r"\d+", run("steamosctl", "get-tdp-limit"))
+    chip = hwmon("amdgpu")
+    if not before or not chip:
+        say(NOTE, "Test", "left out, there is no power limit")
+        return
+    jobs = []
+    try:
+        run("steamosctl", "set-tdp-limit", "8")
+        jobs = [subprocess.Popen(["sh", "-c", "while :; do :; done"]) for _ in range(os.cpu_count())]
+        time.sleep(5)
+        watts = []
+        for _ in range(6):
+            watts.append(number(chip + "/power1_average", 0) / 1e6)
+            time.sleep(0.5)
+    finally:
+        for job in jobs:
+            job.kill()
+        run("steamosctl", "set-tdp-limit", before[0])
+    mean = sum(watts) / len(watts)
+    say(GOOD if 3 <= mean <= 13 else BAD, "Test", f"at a limit of 8 W the chip took {mean:.0f} W under full load", "" if mean <= 13 else "The limit does not work. " + AGAIN)
+
+
+def parts():
+    """What differs between devices of the same name. No serial numbers."""
+    out = []
+    for path in glob.glob("/sys/class/drm/card*-eDP-1/edid"):
+        with open(path, "rb") as f:
+            edid = f.read(12)
+        maker = int.from_bytes(edid[8:10], "big")
+        out.append("Panel: " + "".join(chr(64 + (maker >> shift & 31)) for shift in (10, 5, 0)) + f"{int.from_bytes(edid[10:12], 'little'):04X}")
+    for path in glob.glob("/sys/class/sound/hwC*D0"):
+        out.append(f"Sound: {read(path + '/chip_name')} {read(path + '/subsystem_id')}")
+    for path in glob.glob("/sys/bus/usb/devices/*/idVendor"):
+        out.append(f"USB: {read(path)}:{read(os.path.dirname(path) + '/idProduct')}")
+    out.append("PCI: " + " ".join(sorted({f"{read(p)[2:]}:{read(os.path.dirname(p) + '/device')[2:]}" for p in glob.glob("/sys/bus/pci/devices/*/vendor")})))
+    out.append("Packages: " + ", ".join(run("pacman", "-Q", "inputplumber", "steamos-manager", "gamescope").splitlines()))
+    return "\n".join(sorted(out))
+
+
+def version6(text):
+    try:
+        return ipaddress.ip_address(text).version == 6
+    except ValueError:
+        return False
+
+
+def clean(text):
+    """Takes out what could identify a person or a device."""
+    for word in (os.environ.get("USER", ""), os.uname().nodename):
+        if len(word) > 2 and word not in ("deck", "steamdeck"):
+            text = text.replace(word, "<name>")
+    text = re.sub(r"\b(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}\b", "<address>", text)
+    text = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "<address>", text)
+    text = re.sub(r"[0-9a-fA-F:]{3,}", lambda m: "<address>" if version6(m[0]) else m[0], text)
+    text = re.sub(r"\b[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\b", "<id>", text)
+    return re.sub(r"/home/[^/\s]+", "/home/<name>", text)
+
+
+def show(color):
+    marks = {GOOD: "\033[32m✓\033[0m", NOTE: "\033[33m•\033[0m", BAD: "\033[31m✗\033[0m"} if color else {GOOD: "ok     ", NOTE: "note   ", BAD: "PROBLEM"}
+    out = []
+    for kind, topic, text, help in results:
+        out.append(f"{marks[kind]} {topic}: {text}")
+        if help:
+            out.append(f"{'  ' if color else '        '}→ {help}")
+    problems = sum(r[0] == BAD for r in results)
+    out.append("")
+    out.append("No problem found." if not problems else f"{problems} problem{'s' if problems > 1 else ''} found. Start with the first one.")
+    return "\n".join(out)
+
+
+def main():
+    if sys.argv[1:] not in ([], ["--test"], ["--report"]):
+        sys.exit(__doc__)
+    if os.geteuid() == 0 and not ROOT:
+        sys.exit("Please run this without sudo.")
+    for sign in (signal.SIGHUP, signal.SIGTERM):  # a closed window must not leave the test limit behind
+        signal.signal(sign, lambda *_: sys.exit(130))
+    if not device():
+        print(show(sys.stdout.isatty()))
+        sys.exit(1)
+    for check in (package, modules, services, owners, power, fan, controller, headphones, motion, battery, sleep, health):
+        try:
+            check()
+        except Exception as e:  # one broken check must not hide the others
+            say(NOTE, check.__name__, f"could not look: {type(e).__name__}: {e}")
+    if sys.argv[1:] == ["--test"]:
+        test()
+    if sys.argv[1:] == ["--report"]:
+        log = run("journalctl", "-b", "-u", "ayaneo-*", "-o", "short-monotonic", "--no-hostname", "--no-pager", "-n", "150")
+        name = os.path.expanduser("~/ayaneo-report.txt")
+        with open(name, "w") as f:
+            f.write(clean(show(False) + "\n\nParts:\n" + parts() + "\n\nMessages of this package since the last start:\n" + log) + "\n")
+        print(show(sys.stdout.isatty()))
+        print(f"\nWritten to {name}. Look through it, then attach it to an issue.")
+    else:
+        print(show(sys.stdout.isatty()))
+    sys.exit(any(r[0] == BAD for r in results))
+
+
+if __name__ == "__main__":
+    main()

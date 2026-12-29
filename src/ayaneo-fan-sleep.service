@@ -6,8 +6,10 @@ StopWhenUnneeded=yes
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/bin/bash /etc/ayaneo-fan/sleep.sh before
-ExecStop=/bin/bash /etc/ayaneo-fan/sleep.sh after
+# Not "is-active": right after waking the fan service is still starting, and somebody may press the button again at once
+ExecCondition=/usr/bin/systemctl is-enabled --quiet ayaneo-fan.service
+ExecStart=/usr/bin/systemctl stop ayaneo-fan.service
+ExecStop=/usr/bin/systemctl start --no-block ayaneo-fan.service
 
 [Install]
 WantedBy=sleep.target

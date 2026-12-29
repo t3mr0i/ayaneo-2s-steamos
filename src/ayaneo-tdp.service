@@ -1,0 +1,25 @@
+[Unit]
+Description=Power limit for the AYANEO 2S, set by Steam
+After=ayaneo-drivers.service
+# Only one program may set the watts. Starting Handheld Daemon stops this service, and the other way round
+Conflicts=hhd@USER.service hhd_local@USER.service hhd.service
+Before=hhd@USER.service hhd_local@USER.service hhd.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I /etc/ayaneo-tdp/tdp.py
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=ayaneo-tdp
+RuntimeDirectoryPreserve=restart
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

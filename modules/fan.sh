@@ -1,32 +1,40 @@
 # shellcheck shell=bash
-# Fan curve. HHD brings the curve engine, this sets a quieter one than the firmware's and hands the fan back before sleep:
-# the kernel driver leaves manual mode on when the device suspends, so the fan would stay at its last speed.
-FAN=tdp.qam.fan
-# GPU temperature in degrees C : fan in percent. HHD moves smoothly between these points and never goes below the first one.
-FAN_CURVE="40:20 45:24 50:30 55:36 60:44 65:54 70:66 80:85 90:100"
+# Fan curve, run by a small service of its own through SteamOS' driver ayaneo_ec. Before sleep the firmware gets the fan back,
+# because the driver keeps manual mode while the device sleeps.
 fan_about() { echo "quieter fan curve, handed back to the firmware before sleep"; }
 fan_check() {
-  need_hhd
   grep -qsx ayaneo_ec "$T"/sys/class/hwmon/hwmon*/name || die "the kernel driver ayaneo_ec for the fan is missing"
-  [ -n "$(hget $FAN.mode)" ] || die "HHD offers no fan curve here"
+  [ "$MODE" != install ] || ! hhd_runs || die "Handheld Daemon still controls the fan. Install the module tdp as well, it takes over from it"
 }
-fan_state() { [ "$(hget $FAN.mode)" = manual_edge ] && [ "$(hget $FAN.manual_edge.st50)" = 30 ] && echo installed || echo "not installed"; }
-fan_is_manual() { [ "$(hget $FAN.mode)" = manual_edge ]; }
+fan_unit() { sed "s/@USER/@$U/g" "$HERE/src/ayaneo-fan.service"; }
+fan_state() {
+  if [ ! -e "$T/etc/ayaneo-fan/fan.py" ]; then if [ -e "$T/etc/ayaneo-fan/sleep.sh" ]; then echo outdated; else echo "not installed"; fi
+  elif cmp -s "$HERE/src/fan.py" "$T/etc/ayaneo-fan/fan.py" && fan_unit | cmp -s - "$T/etc/systemd/system/ayaneo-fan.service" &&
+    cmp -s "$HERE/src/ayaneo-fan-sleep.service" "$T/etc/systemd/system/ayaneo-fan-sleep.service"; then echo installed
+  else echo outdated; fi
+}
+fan_pwm() { local f; for f in "$T"/sys/class/hwmon/hwmon*/name; do [ "$(cat "$f")" = ayaneo_ec ] && cat "${f%/name}/pwm1_enable"; done; }
+fan_ours() { systemctl is-active -q ayaneo-fan.service && [ "$(fan_pwm)" = 1 ]; }
 fan_install() {
-  local p a=''
-  for p in $FAN_CURVE; do a="$a $FAN.manual_edge.st${p%:*}=${p#*:}"; done
-  # shellcheck disable=SC2086
-  hset $a $FAN.mode=manual_edge
-  wait_for 5 fan_is_manual || die "HHD did not accept the fan curve"
-  put /etc/ayaneo-fan/sleep.sh 755 <"$HERE/src/fan-sleep.sh"
+  put /etc/ayaneo-fan/fan.py <"$HERE/src/fan.py"
+  [ -e "$T/etc/ayaneo-fan/curve" ] || put /etc/ayaneo-fan/curve <<'X'
+# GPU temperature in degrees C : fan in percent. The fan keeps the speed of a point until the next one.
+# At least 20 % everywhere, 30 % by 60 degrees, 55 % by 75 and 85 % by 90. Otherwise the built-in curve runs.
+# After a change: sudo systemctl restart ayaneo-fan
+40:20 45:24 50:30 55:36 60:44 65:54 70:66 80:85 90:100
+X
+  fan_unit | put /etc/systemd/system/ayaneo-fan.service
   put /etc/systemd/system/ayaneo-fan-sleep.service <"$HERE/src/ayaneo-fan-sleep.service"
-  { systemctl daemon-reload && systemctl enable ayaneo-fan-sleep.service; } || die "could not enable the sleep helper"
-  info "curve active (GPU temperature:fan percent): $FAN_CURVE"
+  rm -f "$T/etc/ayaneo-fan/sleep.sh"
+  { systemctl daemon-reload && systemctl enable ayaneo-fan.service ayaneo-fan-sleep.service && systemctl restart ayaneo-fan.service; } || die "could not start the fan service"
+  wait_for 10 fan_ours || { (fan_remove); die "the fan service does not control the fan, the firmware does it again"; }
+  info "active, the curve is in /etc/ayaneo-fan/curve"
 }
 fan_remove() {
-  systemctl disable ayaneo-fan-sleep.service 2>/dev/null
-  rm -f "$T/etc/systemd/system/ayaneo-fan-sleep.service" "$T/etc/ayaneo-fan/sleep.sh"
+  systemctl disable --now ayaneo-fan.service 2>/dev/null; systemctl disable ayaneo-fan-sleep.service 2>/dev/null
+  rm -f "$T/etc/systemd/system/ayaneo-fan.service" "$T/etc/systemd/system/ayaneo-fan-sleep.service"
+  rm -f "$T/etc/ayaneo-fan/fan.py" "$T/etc/ayaneo-fan/curve" "$T/etc/ayaneo-fan/sleep.sh"
   rmdir "$T/etc/ayaneo-fan" 2>/dev/null; systemctl daemon-reload
-  [ -z "$HHDCTL" ] || hset $FAN.mode=disabled
+  if [ "$(fan_pwm)" = 1 ]; then die "the fan still runs at a fixed speed. Shut the device down completely now, after that the firmware controls it"; fi
   info "the firmware controls the fan again"
 }
