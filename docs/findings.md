@@ -149,7 +149,8 @@ In the three sleeps since then, the pad stayed closed and Steam did not open it.
 **Extra buttons.** The 2S sends LC, RC and the two system buttons as key combinations with F15 to F18 and D. A SuiPlay0X1 with the same firmware sends F21 to F24, according to
 [Handheld Daemon's table](https://github.com/hhd-dev/hhd/blob/master/src/hhd/device/generic/const.py), and InputPlumber's profile for the 2S does not let those through. `controller` makes a copy of
 the profile and its button table with these four keys and the second motion sensor added: LC is L4, RC is R4, the Sui button is the Steam button and the one with the lines opens the quick menu.
-The copy is made from the installed version. If InputPlumber's profile changes, `--check` says so, and if the additions no longer fit, the original stays in charge. Nobody has pressed the buttons yet.
+The copy is made from the installed version. If InputPlumber's profile changes, `--check` says so, and if the additions no longer fit, the original stays in charge. Pressed on 29 December: all four
+arrive at the Deck controller as planned, read with `tools/button-log.py`.
 
 Games may still talk about an Xbox 360 controller. That one comes from Steam itself: Steam Input shows most games a virtual
 "Microsoft X-Box 360 pad".
@@ -374,15 +375,26 @@ factor that InputPlumber asks libiio for. With a newer version nobody asks, so n
 Read from the report to Steam on 29 December, device lying flat: 16064 for gravity, 588 reports and 174 new values a second.
 
 **Directions.** The matrix in 0.78 for the 2S agrees with Handheld Daemon's table and with InputPlumber 0.86. Versions 0.82 to 0.84 had another one, which
-0.85 took back. So it stays as it is. Both firmwares give the sensor the same mounting matrix, but nobody has tilted a device yet. To check:
-lying flat with the screen up, `in_accel_z_raw` has to be negative, and it is. With the upper edge raised, `in_accel_x_raw` has to be negative.
+0.85 took back. So it stays as it is. Both firmwares give the sensor the same mounting matrix. Recorded on the SuiPlay0X1 on
+29 December, raw values at 4096 per g:
+
+| Position | x | y | z |
+|---|---|---|---|
+| Flat, screen up | 221 | 115 | -4022 |
+| Held for playing | -2900 | 50 | -2800 |
+| Left side down | -2582 | -2451 | -1817 |
+| Right side down | -2312 | 3704 | -748 |
+| Upper edge towards the player | -3879 | 397 | 1947 |
+
+InputPlumber turns that into x = -y, y = -x, z = -z, which is what a Steam Deck reports in these positions. This covers the acceleration. Rotation comes from the same chip with the
+same axes, but nobody has aimed with it in a game yet.
 
 **What asking costs.** InputPlumber 0.78 asks for each of the six values 400 times a second. Measured with the wrong driver on the idle desktop, on battery: about 4800 interrupts
 a second from the sensor's I2C bus, all on processor 3, 9 % of one core for InputPlumber, 6.0 W for the whole device. Without
 both drivers the interrupts went to 0 and InputPlumber to 2.8 %. The idle desktop then drew 5.3 W (median of 40
 seconds) instead of 5.9 to 6.1 W the evening before. Not a strict comparison: the brightness was not written down the first time. The new driver fetches all
 values in one transfer and keeps the answer for 4 ms, so it needs 250 transfers a second at most. The bus still
-raises about 3200 interrupts a second, because it reports each transfer in several pieces, and InputPlumber takes 7 % of a core. That is the price of motion control.
+raises about 3200 interrupts a second, probably because it reports each transfer in several pieces, and InputPlumber takes 7 % of a core. That is the price of motion control.
 
 ## Memory errors
 

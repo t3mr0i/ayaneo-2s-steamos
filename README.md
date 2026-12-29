@@ -12,7 +12,7 @@ The name in brackets is the module, which you can install or remove on its own.
 
 | What you notice | Before | After |
 |---|---|---|
-| Buttons (`controller`) | Setups with Handheld Daemon show Steam an Xbox controller | Steam sees a Steam Deck controller, with Deck layouts. LC and RC should be L4 and R4 (new, not tried yet) |
+| Buttons (`controller`) | Setups with Handheld Daemon show Steam an Xbox controller | Steam sees a Steam Deck controller, with Deck layouts. LC and RC are L4 and R4 |
 | Watts (`tdp`) | No TDP slider in Steam | Slider from 4 to 30 W. At 8 W the chip draws 9 to 10 W under full load, at 15 W it draws 17 W |
 | Vibration (`vibration`) | Every menu tick is a 50 to 150 ms buzz at full strength | 20 ms clicks and softer rumble, strength 0 to 100 |
 | Fan (`fan`) | 2540 rpm after a minute of full load at 15 W | 1500 rpm, 2 °C warmer |
@@ -188,14 +188,14 @@ Send the [report](#something-does-not-work), it names these parts. There are 2S 
 |---|---|---|
 | Whole script | Update from version 1 to version 2 and to a newer version 2, all ten modules, then a full restart | First installation on a fresh device, SteamOS update, going back, the windows of the double-tap start (looked at, not used) |
 | Start guard | Recognises a good start | A real crash |
-| `controller` | In use | The four extra buttons. Those of the SuiPlay0X1 send other keys. The table for them is from Handheld Daemon |
+| `controller` | In use. The four extra buttons of the SuiPlay0X1 arrive as L4, R4, Steam and quick menu | The extra buttons of a real 2S, which send other keys |
 | `tdp` | The new service: at a limit of 8 W the chip took 9 to 10 W under full load, also after a restart. Before that 25 values from 4 to 30 W with the same command, sent by HHD | |
 | `vibration` | In use, strength chosen by hand | |
 | `fan` | The curve, measured. The new service runs the fan, and in a trial with a fake fan it gave way after a crash and a hang | |
 | `charge` | The driver runs | Pausing the real battery. [Another owner](https://github.com/ublue-os/bazzite/issues/5506) showed that it works |
 | `leds` | The driver runs, setting kept after a restart | Nobody has watched the lights during sleep or after plugging |
 | `standby` | Seven sleeps of up to 16 hours, in games too, all with the version before the last change | An external screen. The last change has searched for a screen several times with none connected, but not slept yet |
-| `sensor` | The sensor of the SuiPlay0X1 delivers values, and Steam gets 1 g as 16064, where a Steam Deck has 16384. Lying flat, the direction is right | The other directions, a game, and the sensor of a real 2S |
+| `sensor` | The sensor of the SuiPlay0X1 delivers values, and Steam gets 1 g as 16064, where a Steam Deck has 16384. Held for playing and tilted to every side, the directions are right | A game, and the sensor of a real 2S |
 | `display` | The script loads, the rates add up | Whether 48 Hz flickers |
 | `headphones` | The mix-up is visible in the sound driver. [Nobara](https://github.com/Nobara-Project/rpm-sources/blob/HEAD/baseos/kernel/mainline/6.16/ayaneo-headset-fix.patch) corrects the same chip. After a restart, headphones and speakers have separate volumes | Nobody has listened yet |
 | Drivers | Built on the device and loaded from `/home` | |
