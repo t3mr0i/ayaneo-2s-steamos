@@ -35,7 +35,7 @@ case $C in
     fi ;;
   python3) [ ! -e "$S/no-dbus-next" ] ;;
   sha256sum) cksum ;;
-  modinfo) case $2 in srcversion) cat "$S/ec-version" ;; vermagic) [ -s "$3" ] && [ ! -e "$S/other-kernel" ] && echo "$K SMP" ;; depends) echo led-class-multicolor ;; alias) cat "$3" ;; esac ;;
+  modinfo) case $2 in srcversion) cat "$S/ec-version" ;; vermagic) [ -s "$3" ] && [ ! -e "$S/other-kernel" ] && echo "$K SMP" ;; version) sed -n 's/^MODULE_VERSION("\(.*\)").*/\1/p' "$3" ;; depends) echo led-class-multicolor ;; alias) cat "$3" ;; esac ;;
   patch) cat >/dev/null; [ ! -e "$S/patch-fails" ] && echo 'dmi*:rvn*AYANEO*:rn*AYANEO2S*:' >"$4/ayaneo-ec.c" ;;
   bwrap) # only what in_build runs: make for a driver, gcc for the vibration part
     [ -d "$B/root/src" ] || exit 9
@@ -112,7 +112,19 @@ case $C in
       get) has "hhd@$(id -un).service" active || exit 1; sed -n "s/^$1=//p" "$S/hhd" | tail -1 ;;
       set) for x in "$@"; do echo "$x" >>"$S/hhd"; case $x in controllers.handheld.controller_mode.mode=disabled) [ -e "$S/hhd-stuck" ] || nopad 7 ;; controllers.handheld.controller_mode.mode=*) pad 7 "Steam Controller (HHD)" ;; esac; done ;;
     esac ;;
-  kdialog) case $ALL in *--menu*"How strong"*) echo 12 ;; *--menu*) cat "$S/choice" ;; *--warningcontinuecancel*) [ ! -e "$S/cancel" ] ;; esac ;;
+  kdialog) ;;
+  sudo) while :; do case $1 in -p) shift 2 ;; -*) shift ;; *) break ;; esac; done; exec "$@" ;;   # never asks for a password, tests/test_window.py does
+  qml6) # taps on what is in the file taps, see tapped in run.sh
+    [ ! -e "$S/no-window" ] || exit 1
+    D=${!#}; settled() { cp "$D/state.json" "$S/page" && ! grep -qE '"(working|busy)": true|"kind": "looking"' "$S/page"; }
+    until settled; do /bin/sleep 0.05; done
+    echo '{"do": "hello"}' >"$D/in"
+    while read -r x; do
+      case $x in *:*) x="set\", \"what\": \"${x%:*}\", \"to\": \"${x#*:}" ;; esac   # vibration:12
+      cp "$D/state.json" "$S/before"; echo "{\"do\": \"$x\"}" >"$D/in"
+      for ((n = 0; n < 20; n++)); do ! cmp -s "$D/state.json" "$S/before" || /bin/sleep 0.05; done
+      until settled; do /bin/sleep 0.05; done
+    done <"$S/taps" ;;
   steamosctl) case $1 in get-tdp-limit) cat "$S/tdp" ;; set-tdp-limit) echo "$2" >"$S/tdp" ;; esac ;;
   journalctl) cat "$S/journal" 2>/dev/null ;;
   *) echo "MOCK: unknown command $C" >&2; exit 99 ;;

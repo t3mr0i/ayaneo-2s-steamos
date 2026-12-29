@@ -8,9 +8,9 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 MODULES="controller tdp vibration fan charge leds standby sensor display headphones"
-MODE=install PICK='' NAMED='' STRENGTH='' QUIET='' ARGS=("$@")
+MODE=install PICK='' NAMED='' STRENGTH='' LIGHTS='' CURVE='' QUIET='' ARGS=("$@")
 
-usage() { sed -n '2,7s/^# \{0,1\}//p' "$0"; echo "Modules: $MODULES"; echo "Options: --vibration-strength 0-100   0 is off, default 7 (asks if you run it in a terminal)"; echo "         --no-questions               does not ask"; }
+usage() { sed -n '2,7s/^# \{0,1\}//p' "$0"; echo "Modules: $MODULES"; echo "Options: --vibration-strength 0-100   0 is off, default 7 (asks if you run it in a terminal)"; echo "         --fan quiet|balanced|cool    another fan curve"; echo "         --charge-lights 0-100        how bright the joystick rings show the charge, 0 is off, default 30"; echo "         --no-questions               does not ask"; }
 while [ $# -gt 0 ]; do
   case $1 in
     --check) MODE=check ;;
@@ -18,6 +18,8 @@ while [ $# -gt 0 ]; do
     --repair) MODE=repair ;;   # used by ayaneo-repair.service after a SteamOS update
     --no-questions) QUIET=1 ;;   # keeps the vibration strength instead of asking for it
     --vibration-strength) STRENGTH=${2:-}; shift; [[ $STRENGTH =~ ^([0-9]|[1-9][0-9]|100)$ ]] || { usage; exit 2; } ;;
+    --charge-lights) LIGHTS=${2:-}; shift; [[ $LIGHTS =~ ^([0-9]|[1-9][0-9]|100)$ ]] || { usage; exit 2; } ;;
+    --fan) CURVE=${2:-}; shift; case $CURVE in quiet | balanced | cool) ;; *) usage; exit 2 ;; esac ;;
     -h | --help) usage; exit 0 ;;
     slider) PICK="$PICK tdp" ;;   # one module since version 2
     *) case " $MODULES " in *" $1 "*) PICK="$PICK $1" ;; *) echo "Unknown argument: $1"; usage; exit 2 ;; esac ;;
@@ -51,7 +53,7 @@ if [ "$EUID" != 0 ] && [ -z "$T" ]; then
   exec sudo bash "$HERE/install.sh" ${ARGS[@]+"${ARGS[@]}"}
 fi
 umask 022
-exec 9>"$T/run/ayaneo-2s.lock" && flock -n 9 || die "the script is already running, for example the repair after a SteamOS update. Try again in a few minutes."
+exec 9>"$T/run/ayaneo-2s.lock" && flock -n 9 || die "the script is already running. After a SteamOS update it does that on its own. Try again in a few minutes."
 [ "$MODE" = repair ] || no_game
 mkdir -p "$ST" && exec > >(trap '' INT TERM HUP; exec tee -a "$ST/install.log") 2>&1
 date "+==== %Y-%m-%d %H:%M:%S $MODE:$PICK"
@@ -142,7 +144,7 @@ if [ "$MODE" = repair ]; then
   done < <(ls -1t "$T$BASE/drivers")
 elif ! grep -qs '[a-z]' "$T$BASE/modules"; then
   clear_all
-  [ "$MODE" != remove ] || old_parts_remove
+  [ "$MODE" != remove ] || { old_parts_remove; as_user rm -f "$H/.local/share/applications/ayaneo-2s.desktop"; }   # src/open.sh has put it into the start menu
 fi
 keep_list
 

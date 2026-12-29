@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=AYANEO 2S
+Comment=Set up, check or remove SteamOS support for the AYANEO 2S
+# This one file is enough. Next to the package it opens the window of that package. Alone, it first loads
+# https://github.com/t3mr0i/ayaneo-2s-steamos into the folder ayaneo-2s-steamos in your home folder. src/open.sh does the rest.
+Exec=bash -c "d=\\$(dirname \\"\\${1#file://}\\"); h=\\$HOME/ayaneo-2s-steamos; r=https://github.com/t3mr0i/ayaneo-2s-steamos; [ -e \\"\\$d/src/open.sh\\" ] || d=\\$h; if [ ! -e \\"\\$d/src/open.sh\\" ]; then export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true; w() { zenity --progress --pulsate --auto-close --no-cancel --width=420 --title=\\"AYANEO 2S\\" --text=\\"Loading from GitHub ...\\" 2>/dev/null; }; if [ -d \\"\\$h/.git\\" ]; then u=\\$(git -C \\"\\$h\\" config --get remote.origin.url); case \\$u in \\$r|\\$r.git) timeout 60 git -C \\"\\$h\\" pull -q --ff-only | w;; esac; elif [ ! -e \\"\\$h\\" ]; then mkdir -p \\"\\$HOME/.cache\\"; t=\\$(mktemp -d \\"\\$HOME/.cache/ayaneo-2s.XXXXXX\\"); timeout 300 git clone -q --depth 1 \\$r \\"\\$t/new\\" | w; [ ! -e \\"\\$t/new/src/open.sh\\" ] || mv -T \\"\\$t/new\\" \\"\\$h\\"; rm -rf \\"\\$t\\"; fi; fi; if [ -e \\"\\$d/src/open.sh\\" ]; then exec bash \\"\\$d/src/open.sh\\"; fi; if [ -e \\"\\$h\\" ]; then m=\\"There is already a folder ayaneo-2s-steamos in your home folder, and this file cannot use or update it. Nothing in it was changed. Rename that folder, then open this file again.\\"; else m=\\"Could not load the package from GitHub. Is the device connected to the internet? Nothing was changed. Open this file again when it is.\\"; fi; kdialog --title \\"AYANEO 2S\\" --error \\"\\$m\\"; exit 1" ayaneo-2s %k
+Icon=input-gaming
+Terminal=false
+Categories=System;

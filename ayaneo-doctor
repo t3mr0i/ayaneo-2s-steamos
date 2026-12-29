@@ -103,7 +103,7 @@ def paused():
     if read("/home/.ayaneo-2s/state/starts").endswith("1 1"):
         text, help = "left out, because the device went down shortly after starting, twice", "It stays out until the next SteamOS kernel. Please report this. To try again: " + AGAIN
     else:
-        text, help = "left out of this start, because the last one broke off", "Leave the device on for two minutes, then restart it. If the battery was empty, that was all"
+        text, help = "left out of this start, because the last one failed", "Switch the device off and on again. Then it runs"
     say(BAD, "Package", text + (f" while loading {driver}" if driver else ""), help)
     return True
 
@@ -173,7 +173,7 @@ def owners():
             say(BAD, "Handheld Daemon", "runs next to this package, both set watts and fan", f"sudo systemctl disable --now {name}")
     plugins = os.path.expanduser("~/homebrew/plugins")
     if os.path.isdir(plugins + "/Fantastic") and "fan" in installed():
-        say(NOTE, "Decky plugin Fantastic", "can take the fan away from this package", "Do not use both. Remove the plugin, or: ./install.sh --uninstall fan")
+        say(NOTE, "Decky plugin Fantastic", "can take the fan away from this package", "Remove the plugin, only one of them can run the fan")
     for name in ("PowerTools", "SimpleDeckyTDP"):
         if os.path.isdir(f"{plugins}/{name}"):
             say(NOTE, f"Decky plugin {name}", "can also change watts and clocks", "Use only Steam's own slider for watts")
@@ -220,7 +220,7 @@ def controller():
     if deck:
         say(GOOD, "Controller", "Steam sees a " + deck[0].replace("Valve Software ", ""))
     else:
-        say(BAD, "Controller", "Steam sees no Steam Deck controller", "sudo systemctl restart inputplumber. If that does not help: " + AGAIN)
+        say(BAD, "Controller", "Steam sees no Steam Deck controller", "Switch the device off and on again. If that does not help: " + AGAIN)
 
 
 def headphones():
@@ -235,7 +235,7 @@ def motion():
     note = read("/etc/modprobe.d/ayaneo-silent-sensor.conf")
     found = glob.glob(ROOT + "/sys/bus/i2c/devices/i2c-BMI0160:00/iio:device*/in_accel_z_raw")
     if "none of the known drivers" in note:
-        say(NOTE, "Motion sensor", "answers none of the known drivers, so there is no motion control", "Please open an issue with the report from ./ayaneo-doctor --report. It may be a model this package does not know yet")
+        say(NOTE, "Motion sensor", "answers none of the known drivers, so there is no motion control", "This package does not know the sensor yet. Please open an issue with the report from ./ayaneo-doctor --report")
     elif not found:
         say(NOTE, "Motion sensor", "no driver runs it", AGAIN)
     else:
@@ -243,7 +243,7 @@ def motion():
         if not any(number(f"{folder}/in_accel_{axis}_raw", 0) for axis in "xyz"):
             say(BAD, "Motion sensor", "answers only zeros", AGAIN)
         elif "Gyro" not in run("busctl", "--system", "get-property", "org.shadowblip.InputPlumber", "/org/shadowblip/InputPlumber/CompositeDevice0", "org.shadowblip.Input.CompositeDevice", "Capabilities"):
-            say(BAD, "Motion sensor", "delivers values, but Steam does not get them", "sudo systemctl restart inputplumber. If that does not help: " + AGAIN)
+            say(BAD, "Motion sensor", "delivers values, but Steam does not get them", "Switch the device off and on again. If that does not help: " + AGAIN)
         else:
             say(GOOD, "Motion sensor", f"{read(folder + '/name') or 'the sensor'} delivers values, and Steam gets them")
 
@@ -274,7 +274,7 @@ def sleep():
 def health():
     repaired = sum(number(p[len(ROOT):], 0) for p in glob.glob(ROOT + "/sys/devices/system/machinecheck/machinecheck0/umc_*/misc_umc/error_count"))
     if repaired:
-        say(NOTE if repaired > 100 else GOOD, "Memory", f"{repaired} repaired transfer errors since the start" + ("" if repaired > 100 else ", harmless"), "Many. If games crash, the memory may be faulty" if repaired > 100 else "")
+        say(NOTE if repaired > 100 else GOOD, "Memory", f"{repaired} repaired transfer errors since the start" + ("" if repaired > 100 else ", harmless"), "Many. If games crash too, have the memory checked" if repaired > 100 else "")
     try:
         space = os.statvfs(ROOT + "/home")
         left = space.f_bavail * space.f_frsize / 1e9

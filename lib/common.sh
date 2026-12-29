@@ -29,9 +29,15 @@ as_user() {
 }
 # put PATH [MODE]: write a file from stdin in one step
 put() { mkdir -p "$(dirname "$T$1")" && cat >"$T$1.new" && chmod "${2:-644}" "$T$1.new" && mv "$T$1.new" "$T$1"; }
+# yours PATH: a setting that you, and the window, may change without a password. Its folder stays root's, and what reads it checks every number
+yours() { chmod 664 "$T$1"; [ -n "$T" ] || chown "$U:root" "$T$1"; }
 
 preflight() {
-  [ "$(cat "$T/sys/class/dmi/id/product_name" 2>/dev/null)" = "AYANEO 2S" ] || die "This is not an AYANEO 2S. Nothing was changed."
+  case $(cat "$T/sys/class/dmi/id/product_name" 2>/dev/null) in
+    "AYANEO 2S") ;;
+    SuiPlay0X1) die "This SuiPlay0X1 still has its own BIOS. The package needs the BIOS of the AYANEO 2S, see \"Before you start\" in the README. Nothing was changed." ;;
+    *) die "This is not an AYANEO 2S. Nothing was changed." ;;
+  esac
   grep -qsE '^ID="?steamos' "$T/etc/os-release" || die "This is not SteamOS. Nothing was changed."
   [ -n "$U" ] && [ -n "$H" ] && [ -d "$H" ] || die "No normal user account found."
   find_hhd
@@ -102,7 +108,7 @@ protect_root() { [ "${RO_BEFORE:-}" = disabled ] || steamos-readonly enable >/de
 # --- SteamOS updates keep only listed files in /etc ------------------------------------------------------------------
 keep_list() {
   local f l=''
-  for f in /etc/udev/rules.d/90-ayaneo-led-standby.rules /etc/systemd/system/ayaneo-lights.service /etc/udev/rules.d/72-ayaneo-hide-pad.rules \
+  for f in /etc/udev/rules.d/90-ayaneo-led-standby.rules /etc/systemd/system/ayaneo-lights.service /etc/ayaneo-lights/lights.py /etc/ayaneo-lights/charging /etc/ayaneo-lights/color /etc/udev/rules.d/72-ayaneo-hide-pad.rules \
     /etc/inputplumber/devices.d/49-ayaneo-2s-steamos.yaml /etc/inputplumber/capability_maps.d/ayaneo-2s-steamos.yaml \
     /etc/ayaneo-tdp/tdp.py /etc/systemd/system/ayaneo-tdp.service /etc/dbus-1/system.d/ayaneo-tdp.conf /etc/steamos-manager/remotes.d/ayaneo-tdp.toml \
     /etc/ayaneo-fan/fan.py /etc/ayaneo-fan/curve /etc/systemd/system/ayaneo-fan.service /etc/systemd/system/ayaneo-fan-sleep.service \

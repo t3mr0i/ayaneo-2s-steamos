@@ -17,17 +17,20 @@ fan_pwm() { local f; for f in "$T"/sys/class/hwmon/hwmon*/name; do [ "$(cat "$f"
 fan_ours() { systemctl is-active -q ayaneo-fan.service && [ "$(fan_pwm)" = 1 ]; }
 fan_install() {
   put /etc/ayaneo-fan/fan.py <"$HERE/src/fan.py"
-  [ -e "$T/etc/ayaneo-fan/curve" ] || put /etc/ayaneo-fan/curve <<'X'
+  if [ -n "$CURVE" ] || [ ! -e "$T/etc/ayaneo-fan/curve" ]; then
+    put /etc/ayaneo-fan/curve <<X
 # GPU temperature in degrees C : fan in percent. The fan keeps the speed of a point until the next one.
-# At least 20 % everywhere, 30 % by 60 degrees, 55 % by 75 and 85 % by 90. Otherwise the built-in curve runs.
-# After a change: sudo systemctl restart ayaneo-fan
-40:20 45:24 50:30 55:36 60:44 65:54 70:66 80:85 90:100
+# At least 20 % everywhere, 30 % by 60 degrees, 55 % by 75 and 85 % by 90. Otherwise the quiet curve runs.
+# A change counts at once.
+$(sed -n "s/^    \"${CURVE:-quiet}\": \"\(.*\)\",$/\1/p" "$HERE/src/fan.py")
 X
+  fi
+  yours /etc/ayaneo-fan/curve
   fan_unit | put /etc/systemd/system/ayaneo-fan.service
   put /etc/systemd/system/ayaneo-fan-sleep.service <"$HERE/src/ayaneo-fan-sleep.service"
   rm -f "$T/etc/ayaneo-fan/sleep.sh"
   { systemctl daemon-reload && systemctl enable ayaneo-fan.service ayaneo-fan-sleep.service && systemctl restart ayaneo-fan.service; } || die "could not start the fan service"
-  wait_for 10 fan_ours || { (fan_remove); die "the fan service does not control the fan, the firmware does it again"; }
+  wait_for 10 fan_ours || { (fan_remove); die "the new fan curve did not start, so the fan runs as before"; }
   info "active, the curve is in /etc/ayaneo-fan/curve"
 }
 fan_remove() {

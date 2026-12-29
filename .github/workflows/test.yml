@@ -7,9 +7,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: shellcheck -x -S warning -e SC1090,SC1091,SC2034 install.sh lib/*.sh modules/*.sh src/*.sh tools/*.sh tests/run.sh tests/mock
+      - run: shellcheck -x -S warning -e SC1090,SC1091,SC2034 install.sh lib/*.sh modules/*.sh src/*.sh tools/*.sh tests/run.sh tests/test_download.sh tests/mock
       - run: python3 -m compileall -q src tools tests && python3 -c 'compile(open("ayaneo-doctor").read(), "ayaneo-doctor", "exec")'
       - run: bash tests/run.sh
+      - run: bash tests/test_download.sh
+      - run: python3 tests/test_window.py
       - run: sudo apt-get install -y -q luajit && luajit tests/test_display.lua
       - run: python3 tests/test_haptics.py
       - run: python3 tests/test_sensor.py

@@ -4,7 +4,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd) K=$(uname -r) N=0 BAD=0
 W=$(mktemp -d "${TMPDIR:-/tmp}/aya-test.XXXXXX"); trap 'rm -rf "${W:?}/aya"; rmdir "$W"' EXIT
 BIN=$W/aya/bin; mkdir -p "$BIN"
-for c in steamos-readonly pgrep df depmod sleep python3 sha256sum curl sync chown pacman pacman-key pacman-conf dkms modinfo patch bwrap insmod modprobe udevadm systemctl busctl hhdctl flock nproc steamosctl journalctl systemd-notify kdialog; do ln -s "$HERE/mock" "$BIN/$c"; done
+for c in steamos-readonly pgrep df depmod sleep python3 sha256sum curl sync chown pacman pacman-key pacman-conf dkms modinfo patch bwrap insmod modprobe udevadm systemctl busctl hhdctl flock nproc steamosctl journalctl systemd-notify kdialog qml6 sudo; do ln -s "$HERE/mock" "$BIN/$c"; done
 export AYA_TEST_STEP=0
 CO=controllers.handheld.controller_mode.mode
 
@@ -52,7 +52,9 @@ goes_down() { : >"$S/crash"; guard; rm "$S/crash"; }
 paused() { [ -e "$R/run/ayaneo-2s.paused" ]; }
 starts() { cut -d' ' -f2- "$B/state/starts" 2>/dev/null; }
 repair() { PATH="$BIN:$PATH" /bin/bash "$B/app/install.sh" --repair >"$S/out" 2>&1 </dev/null; RC=$?; }
-tapped() { echo "$1" >"$S/choice"; : >"$S/calls"; HOME=$R/home PATH="$BIN:$PATH" /bin/bash "$HERE/../src/start.sh" >"$S/out" 2>&1 </dev/null; RC=$?; }
+# the real window.py with a robot in place of qml6, which taps on these things one after the other and keeps the last page
+tapped() { printf '%s\n' "$@" >"$S/taps"; : >"$S/calls"; HOME=$R/home XDG_RUNTIME_DIR=$R/run PATH="$BIN:$PATH" /bin/bash "$HERE/../src/start.sh" >"$S/out" 2>&1 </dev/null; RC=$?; }
+page() { grep -q -- "$1" "$S/page"; }
 doctor() { HOME=$R/home PATH="$BIN:$PATH" "$HERE/../ayaneo-doctor" "$@" >"$S/out" 2>&1; RC=$?; }
 running() { # values a healthy device shows while it runs
   local h=$R/sys/class/hwmon b=$R/sys/class/power_supply/BAT0 p=$R/sys/power; mkdir -p "$h/hwmon7" "$p/suspend_stats"
@@ -81,6 +83,7 @@ listed() { # a SteamOS update deletes every file in /etc that is not on the list
   local f; for f in $(cd "$R" && find etc -type f ! -name os-release ! -name pacman.conf ! -name ayaneo-2s.conf); do grep -qx "/$f" "$R/etc/atomic-update.conf.d/ayaneo-2s.conf" || { echo "not on the keep list: $f" >>"$S/out"; return 1; }; done; }
 
 fresh "wrong model"; echo "ROG Ally" >"$R/sys/class/dmi/id/product_name"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched
+fresh "SuiPlay0X1 with its own BIOS"; echo SuiPlay0X1 >"$R/sys/class/dmi/id/product_name"; run; ok "refuses" eq $RC 1; ok "says what is missing" says "still has its own BIOS"; ok "changes nothing" untouched
 fresh "wrong system"; echo 'ID=arch' >"$R/etc/os-release"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched
 fresh "game running"; : >"$S/game"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched
 fresh "already running"; : >"$S/locked"; run; ok "refuses" eq $RC 1; ok "changes nothing" untouched; ok "says why" says "already running"
@@ -93,7 +96,7 @@ ok "drivers load at every start" grep -qx ayaneo-drivers.service "$S/enabled"; o
 ok "power service runs" active ayaneo-tdp.service; ok "power limit back at 30 W after the check" eq "$(cat "$S/tdp")" 30; ok "tells what the chip took" says "the chip took 9 W under full load"
 ok "fan service runs" active ayaneo-fan.service; ok "fan curve is there to edit" grep -q '^40:20' "$R/etc/ayaneo-fan/curve"
 ok "units name the user" eq "$(cat "$R"/etc/systemd/system/ayaneo-{tdp,fan}.service | grep -cE "^(Conflicts|Before)=hhd@$(id -un).service")" 4
-ok "lights get their color back after plugging" grep -q 'KERNEL=="ACAD".*ayaneo-lights.service' "$R/etc/udev/rules.d/90-ayaneo-led-standby.rules"; ok "lights go dark" grep -q '\[off\]' "$R/sys/class/leds/ayaneo:rgb:joystick_rings/suspend_mode"
+ok "lights show the charge after plugging" grep -q 'KERNEL=="ACAD".*ayaneo-lights.service' "$R/etc/udev/rules.d/90-ayaneo-led-standby.rules"; ok "lights go dark" grep -q '\[off\]' "$R/sys/class/leds/ayaneo:rgb:joystick_rings/suspend_mode"
 ok "vibration strength 7" eq "$(cat "$R/etc/ayaneo-haptics/level")" "4 7 34 0 100"
 ok "built-in pad stays hidden after sleep" grep -qs 'TEST=="/sys/fs/cgroup/system.slice/inputplumber.service".*MODE:="0000"' "$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"
 ok "refresh rates for Steam" grep -q ayaneo_2s_wuxga "$R/home/.config/gamescope/scripts/ayaneo-2s.lua"
@@ -109,7 +112,7 @@ LAST="report for an issue"; printf 'host aa:bb:cc:dd:ee:ff at 192.168.1.20 in /h
 ok "without addresses, names and ids" no grep -qE 'aa:bb|192\.168|someone|12345678-' "$F"; ok "with the state of the modules" grep -q "Modules: in order: .*tdp" "$F"; rm "$F" "$S/journal"
 echo 80 >"$R/etc/ayaneo-charge/limit"; echo "40:25 60:40 70:60 90:100" >"$R/etc/ayaneo-fan/curve"; F1=$(ours); : >"$S/calls"
 LAST="second run"; run --vibration-strength 40; ok "succeeds" eq $RC 0; ok "same files" eq "$(ours)" "$F1"; ok "strength changed" eq "$(cat "$R/etc/ayaneo-haptics/level")" "25 40 100 0 100"
-ok "builds and downloads nothing again" no ran '^curl\|^bwrap'; ok "chosen charge limit is kept" eq "$(cat "$R/etc/ayaneo-charge/limit")" 80; ok "own fan curve is kept" eq "$(cat "$R/etc/ayaneo-fan/curve")" "40:25 60:40 70:60 90:100"
+ok "builds and downloads nothing again" no ran '^curl\|^bwrap'; ok "chosen charge limit is kept" eq "$(cat "$R/etc/ayaneo-charge/limit")" 80; ok "own fan curve is kept" eq "$(cat "$R/etc/ayaneo-fan/curve")" "40:25 60:40 70:60 90:100"; run --fan cool fan; ok "another curve on request" grep -q "^35:35 .*80:100$" "$R/etc/ayaneo-fan/curve"; run fan; ok "and it stays" grep -q "^35:35" "$R/etc/ayaneo-fan/curve"; run --fan loud fan; ok "refuses a curve it does not know" eq $RC 2; run --fan quiet fan; ok "back to the quiet one" grep -q "^40:20 .*90:100$" "$R/etc/ayaneo-fan/curve"
 LAST="third run"; run vibration; ok "keeps the chosen strength" eq "$(cat "$R/etc/ayaneo-haptics/level")" "25 40 100 0 100"; ok "still knows all modules" eq "$(wc -w <"$B/modules" | tr -d ' ')" 10
 run --vibration-strength 0 vibration; ok "0 means off" eq "$(cat "$R/etc/ayaneo-haptics/level")" "0 0 1 0 0"; run vibration; ok "off stays off" eq "$(cat "$R/etc/ayaneo-haptics/level")" "0 0 1 0 0"
 echo 'ATTRS{phys}=="usb-0000:c4:00.3-4/input0", MODE:="0000"' >"$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"; run --check; ok "notices the first version of the rule" says "controller *outdated"
@@ -204,10 +207,12 @@ fresh "motion sensor of the SuiPlay0X1"; C=$R/etc/modprobe.d/ayaneo-silent-senso
 ok "Steam gets it" says "Steam gets its values"; running; echo bmi323-imu >"$I/name"; doctor; ok "the doctor sees it" says "bmi323-imu delivers values, and Steam gets them"; : >"$S/no-gyro"; doctor; ok "and if Steam does not get it" says "PROBLEM Motion sensor: .*Steam does not get them"; rm "$S/no-gyro"
 ok "every file survives a SteamOS update" listed; echo "amdgpu 1 0 - Live 0x0" >"$R/proc/modules"; : >"$S/calls"; boot; ok "next start loads it" ran "^insmod .*ayaneo-bmi323.ko"
 updated; echo 0 >"$I/in_accel_z_raw"; run --check sensor; ok "after a SteamOS update: driver missing" says "sensor *driver missing"; repair; ok "the repair builds it again" driver ayaneo-bmi323; ok "and it works" eq "$(cat "$I/in_accel_z_raw")" -4096; run --check sensor; ok "is installed" says "sensor *installed"
+O=$R/home/.ayaneo-2s/drivers/$K/ayaneo-bmi323.ko; sed -i.x '/^MODULE_VERSION/d' "$O"; rm -f "$O.x"; run --check sensor; ok "a driver from an older version: outdated" says "sensor *outdated"; run sensor; ok "is built again" grep -q ^MODULE_VERSION "$O"; ok "says from when on" says "new driver starts with the next restart"; run --check sensor; ok "is installed again" says "sensor *installed"
+: >"$S/calls"; run sensor; ok "only once" no ran "^bwrap"; ok "and says it only once" no says "next restart"
 run --uninstall sensor; ok "uninstall: driver gone" no driver ayaneo-bmi323; ok "no longer loaded" no grep -qx ayaneo-bmi323 "$B/wanted"; ok "SteamOS decides again" test ! -e "$C"
 fresh "version 2.0.0 gave up on the sensor"; C=$R/etc/modprobe.d/ayaneo-silent-sensor.conf; : >"$S/bmi323"; mkdir -p "${C%/*}"; printf '# AYANEO 2S: the motion sensor answers only zeros. Without a driver nothing keeps asking it.\nblacklist bmi160_i2c\nblacklist bmi270_i2c\n' >"$C"; run --check sensor; ok "says that there is something new" says "sensor *outdated"; run sensor; ok "looks again and finds it" says "with the driver for the BMI323"
 fresh "working motion sensor"; echo -16384 >"$I/in_accel_z_raw"; run sensor; ok "succeeds" eq $RC 0; ok "leaves it alone" test ! -e "$R/etc/modprobe.d/ayaneo-silent-sensor.conf"; ok "says so" says "nothing to do"; run --check; ok "shows it as not needed" says "sensor *not needed"
-LAST="lights after plugging"; mkdir "$R/led"; echo 128 >"$R/led/brightness"; X=$(sed -n "s/^ExecStart=.bin.sh -c '\(.*\)'$/\1/p" "$HERE/../src/ayaneo-lights.service"); touch -t 202601010000 "$R/led/brightness"; (cd "$R/led" && PATH="$BIN:$PATH" /bin/sh -c "${X//\$\$/\$}"); ok "keeps the brightness" eq "$(cat "$R/led/brightness")" 128; ok "writes it again" test "$R/led/brightness" -nt "$R/etc/os-release"
+LAST="lights while charging"; mkdir -p "$R/etc/ayaneo-lights"; echo 12 >"$R/etc/ayaneo-lights/charging"; run leds; ok "keeps the brightness you have chosen" eq "$(cat "$R/etc/ayaneo-lights/charging")" 12; echo "255 0 255 90" >"$R/etc/ayaneo-lights/color"; run --charge-lights 0 leds; ok "switches the display off" eq "$(cat "$R/etc/ayaneo-lights/charging")" 0; run --charge-lights 101 leds; ok "refuses too much" eq $RC 2; ok "and changes nothing" eq "$(cat "$R/etc/ayaneo-lights/charging")" 0; ok "your color stays" eq "$(cat "$R/etc/ayaneo-lights/color")" "255 0 255 90"; ok "the service is there" cmp -s "$HERE/../src/lights.py" "$R/etc/ayaneo-lights/lights.py"
 fresh "headphone jack"; run headphones; ok "succeeds" eq $RC 0; ok "waits for the restart" says "next restart"; run --check headphones; ok "says so" says "needs restart"
 jack; ok "works at the next start" eq $RC 0; ok "hides the wrong pin" eq "$(cat "$R/sys/class/sound/hwC1D0/user_pin_configs")" "0x1a 0x411111f0"; run --check headphones; ok "is installed" says "headphones *installed"; jack; ok "a second time does nothing" says "nothing to do"
 fresh "headphone jack, no effect"; : >"$S/pin-ignored"; jack; ok "reports it" eq $RC 1; ok "puts the pin back" eq "$(cat "$R/sys/class/sound/hwC1D0/user_pin_configs")" "0x1a 0x0421111f"
@@ -215,15 +220,19 @@ fresh "headphone jack, sound chip busy"; rm "$R/sys/class/sound/hwC1D0/reconfig"
 fresh "other sound chip"; echo 0x10ec0269 >"$R/sys/class/sound/hwC1D0/subsystem_id"; run headphones; ok "refuses" eq $RC 1; ok "changes nothing" untouched
 fresh "other panel"; printf 'xxxxxxxx\001\002 WUXGA' >"$R/sys/class/drm/card0-eDP-1/edid"; run display; ok "refuses" eq $RC 1; ok "changes nothing" untouched
 fresh "other panel, everything else"; printf 'xxxxxxxx\001\002 WUXGA' >"$R/sys/class/drm/card0-eDP-1/edid"; run; ok "succeeds" eq $RC 0; ok "says what is left out and why" says "display *left out: this 2S has another panel"; ok "nine modules" eq "$(wc -w <"$B/modules" | tr -d ' ')" 9
-tapped setup; ok "the window says so too" ran "^kdialog .*Except for this.*display: left out"; ok "and does not call it an error" no ran "^kdialog .*--sorry"
+tapped setup; ok "the window says so too" page '"Smooth picture", "This 2S has another panel'; ok "and does not call it an error" page '"kind": "done"'
 fresh "uninstall without install"; with_hhd; run --uninstall; ok "succeeds" eq $RC 0; ok "Handheld Daemon keeps the controller" eq "$(hhd $CO)" hori_steam; ok "and runs" active "hhd@$(id -un).service"
 fresh "repair without install"; mkdir -p "$B"; cp -R "$HERE/.." "$B/app"; repair; ok "succeeds" eq $RC 0; ok "installs nothing" no active ayaneo-tdp.service
 fresh "bad strength"; run --vibration-strength 101 vibration; ok "refuses" eq $RC 2; ok "changes nothing" test ! -e "$S/calls"
-fresh "double-tapped"; : >"$S/cancel"; tapped setup; ok "cancel changes nothing" untouched; rm "$S/cancel"; echo 2.16_S20 >"$R/sys/class/dmi/id/bios_version"; tapped setup; ok "sets up everything" eq "$(wc -w <"$B/modules" | tr -d ' ')" 10
-ok "warns about BIOS 2.16" ran "^kdialog .*battery drains"; ok "switches the device off when asked" ran "^systemctl poweroff"; tapped strength; ok "the list starts at the strength in use" ran "^kdialog .*--default 7, normal (now)$"; ok "strength from the list" eq "$(cat "$R/etc/ayaneo-haptics/level")" "7 12 44 0 100"
-running; tapped doctor; ok "writes the report and shows it" ran "^kdialog .*--textbox $R/home/ayaneo-report.txt"; rm "$R/home/ayaneo-report.txt"; tapped remove; ok "removes everything" eq "$(ours)" 0
-: >"$S/offline"; tapped setup; ok "something failed: says so and shows the report" ran "^kdialog .*--sorry"; ok "with the reason" ran "leds: no connection"; ok "does not switch off" no ran "^systemctl poweroff"
+fresh "double-tapped"; tapped look; ok "opens" eq $RC 0; ok "nothing there yet" page '"kind": "fresh"'; ok "looking changes nothing" untouched; echo 2.16_S20 >"$R/sys/class/dmi/id/bios_version"; tapped look; ok "warns about BIOS 2.16" page "drains the battery"
+tapped setup; ok "sets up everything" eq "$(wc -w <"$B/modules" | tr -d ' ')" 10; ok "says so" page '"kind": "done"'; ok "switches off only when asked" no ran "^systemctl poweroff"
+tapped off; ok "switches the device off when asked" ran "^systemctl poweroff"; tapped vibration:12; ok "another strength at once" eq "$(cat "$R/etc/ayaneo-haptics/level")" "7 12 44 0 100"; tapped lights:60 fan:cool; ok "brighter lights" eq "$(cat "$R/etc/ayaneo-lights/charging")" 60; ok "another fan curve" grep -q "^35:35 " "$R/etc/ayaneo-fan/curve"; ok "all without a password" no ran "^sudo"
+chmod 444 "$R/etc/ayaneo-haptics/level"; tapped vibration:18; ok "a file that is not ours yet: through the installer" eq "$(cat "$R/etc/ayaneo-haptics/level")" "11 18 56 0 100"; ok "with the password" ran "^sudo"; ok "and next time without" test -w "$R/etc/ayaneo-haptics/level"
+running; tapped doctor; ok "shows what the doctor says" page '"Package", "Version'; tapped doctor save; ok "saves the report" page "Saved as ayaneo-report.txt"; ok "in the home folder" test -s "$R/home/ayaneo-report.txt"; rm "$R/home/ayaneo-report.txt"
+tapped remove; ok "removes everything" eq "$(ours)" 0; ok "says so" page '"kind": "removed"'
+: >"$S/offline"; tapped setup; ok "no connection: says so" page '"title": "No connection"'; ok "and what is missing" page "Still missing: .*Lights"; rm "$S/offline"; : >"$S/no-window"; tapped look; ok "no window: says what to do" ran "^kdialog .*--error .*install.sh"; ok "and that it went wrong" eq $RC 1
 fresh "double-tapped on another device"; echo "ROG Ally" >"$R/sys/class/dmi/id/product_name"; tapped setup; ok "refuses" ran "^kdialog .*--error"; ok "changes nothing" untouched
+fresh "double-tapped on a SuiPlay0X1 with its own BIOS"; echo SuiPlay0X1 >"$R/sys/class/dmi/id/product_name"; tapped setup; ok "says what is missing" ran "^kdialog .*--error .*still has its own BIOS"; ok "changes nothing" untouched
 fresh "bad argument"; run nonsense; ok "refuses" eq $RC 2; ok "changes nothing" test ! -e "$S/calls"
 fresh "old name of the slider module"; run --check slider; ok "means tdp" eq "$(awk '{print $1}' "$S/out" | xargs)" tdp
 

@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=AYANEO 2S
-Comment=Set up, check or remove SteamOS support for the AYANEO 2S
-Icon=input-gaming
-Terminal=true
-Exec=bash -c "exec bash \\"\\$(dirname \\"\\$1\\")/src/start.sh\\"" setup %k

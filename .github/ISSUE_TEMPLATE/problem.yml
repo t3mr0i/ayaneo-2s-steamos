@@ -5,7 +5,7 @@ body:
     id: what
     attributes:
       label: What happened, and what did you expect?
-      placeholder: "For example: after the last SteamOS update the TDP slider in Steam is gone."
+      placeholder: "After the last SteamOS update the TDP slider in Steam is gone."
     validations:
       required: true
   - type: dropdown
@@ -23,7 +23,7 @@ body:
     id: report
     attributes:
       label: Report
-      description: Run `./ayaneo-doctor --report` in the folder of this package and paste the file ayaneo-report.txt here. It leaves out names, addresses and serial numbers. Look through it before you send it.
+      description: Open AYANEO 2S from the start menu, tap *Find a problem* and save the report, or run `./ayaneo-doctor --report` in the folder of this package. Then paste the file ayaneo-report.txt from your home folder here. It leaves out names, addresses and serial numbers. Look through it before you send it.
       render: text
     validations:
       required: true

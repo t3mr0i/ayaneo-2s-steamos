@@ -1,11 +1,17 @@
 [Unit]
-Description=Joystick lights back to their own color
+Description=Joystick lights of the AYANEO 2S show the battery while it charges
 ConditionPathExists=/sys/class/leds/ayaneo:rgb:joystick_rings/brightness
-# A loose plug can start this many times in a row. The last one counts
+# Started by udev when a charger comes or goes. A loose plug can do that many times in a row. The last one counts
 StartLimitIntervalSec=0
 
 [Service]
-Type=oneshot
-WorkingDirectory=/sys/class/leds/ayaneo:rgb:joystick_rings
-# The firmware needs a moment until it has painted them
-ExecStart=/bin/sh -c 'sleep 2; read -r b <brightness && echo "$$b" >brightness'
+ExecStart=/usr/bin/python3 -I -u /etc/ayaneo-lights/lights.py
+RuntimeDirectory=ayaneo-lights
+RuntimeDirectoryPreserve=yes
+# SteamOS gives the light files to the user, and your color belongs to you as well
+CapabilityBoundingSet=CAP_DAC_OVERRIDE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/ayaneo-lights
+ProtectHome=yes
+PrivateNetwork=yes

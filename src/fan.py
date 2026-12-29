@@ -4,6 +4,7 @@
 Follows the GPU temperature from point to point and moves slowly, so the fan does not howl up and down. The processor counts too,
 less 13 degrees, because it is that much hotter than the GPU in an ordinary game. If this service ends,
 hangs or cannot read a temperature, systemd gives the fan back to the firmware (--release). It never stops the fan.
+A change in the file with the curve counts at once.
 """
 import glob
 import os
@@ -13,7 +14,12 @@ import time
 
 ROOT = os.environ.get("AYA_TEST_ROOT", "")
 FILE = ROOT + "/etc/ayaneo-fan/curve"
-DEFAULT = "40:20 45:24 50:30 55:36 60:44 65:54 70:66 80:85 90:100"  # GPU temperature in degrees C : fan in percent
+PRESETS = {  # GPU temperature in degrees C : fan in percent. Only the quiet one has been measured
+    "quiet": "40:20 45:24 50:30 55:36 60:44 65:54 70:66 80:85 90:100",
+    "balanced": "40:26 45:32 50:39 55:46 60:54 65:63 70:74 80:90 90:100",
+    "cool": "35:35 40:42 45:49 50:56 55:63 60:70 65:78 70:87 80:100",
+}
+DEFAULT = PRESETS["quiet"]
 LEAST = 20  # percent, about 1500 rpm
 HOT_GPU, HOT_CPU = 90, 95  # full speed at once from here on
 CPU_LESS = 13
@@ -36,6 +42,13 @@ def curve(text):
     return points
 
 
+def changed():
+    try:
+        return os.stat(FILE).st_mtime_ns
+    except OSError:
+        return None
+
+
 def load():
     try:
         with open(FILE) as f:
@@ -51,6 +64,10 @@ class Control:
     def __init__(self, points):
         self.points, self.at, self.speed, self.cpu = points, None, None, None
 
+    def use(self, points):
+        """Another curve. The fan goes to its new speed as slowly as always."""
+        self.points, self.at = points, None
+
     def step(self, gpu, cpu, seconds):
         """The fan speed in percent for these temperatures, SECONDS after the last call."""
         last = len(self.points) - 1
@@ -58,7 +75,8 @@ class Control:
         gpu = max(gpu, self.cpu - CPU_LESS)
         if self.at is None:
             self.at = max([i for i, p in enumerate(self.points) if gpu >= p[0]], default=0)
-            self.speed = float(self.points[self.at][1])
+            if self.speed is None:
+                self.speed = float(self.points[self.at][1])
         # One point at a time, and back only below the point before: a temperature on the edge does not make the fan hunt
         elif self.at < last and gpu > self.points[self.at + 1][0]:
             self.at += 1
@@ -121,10 +139,14 @@ def run():
         alive()
         time.sleep(2)
     fan, gpu, cpu = found
-    control, before = Control(load()), time.monotonic()
+    version, control, before = changed(), Control(load()), time.monotonic()
     print("curve: " + " ".join(f"{t}:{p}" for t, p in control.points), flush=True)
     while True:
         now = time.monotonic()
+        if version != changed():
+            version = changed()
+            control.use(load())
+            print("new curve: " + " ".join(f"{t}:{p}" for t, p in control.points), flush=True)
         speed = control.step(int(read(gpu + "/temp1_input")) / 1000, int(read(cpu + "/temp1_input")) / 1000, now - before)
         before, value = now, round(max(speed, LEAST) * 2.55)
         if read(fan + "/pwm1_enable") != "1":

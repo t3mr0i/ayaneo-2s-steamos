@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Checks the three services in src/ without D-Bus or an AYANEO.   python3 tests/test_services.py"""
+"""Checks the services in src/ without D-Bus or an AYANEO.   python3 tests/test_services.py"""
 import asyncio
 import importlib.util
 import os
@@ -155,18 +155,22 @@ async def wake():
     slept, cable, calls = [0.0], ["0"], []
 
     async def pause(_, real=asyncio.sleep):
-        await real(0.002)
+        await real(0)
+
+    async def rounds():  # enough for the watch to go round several times, however slow this computer is
+        for _ in range(60):
+            await asyncio.sleep(0)
 
     tdp.asyncio = types.SimpleNamespace(**{**vars(asyncio), "sleep": pause})
     tdp.asleep, tdp.plugged, tdp.send = (lambda: slept[0]), (lambda: cable[0]), calls.append
     task = asyncio.create_task(power.watch())
-    await asyncio.sleep(0.03)
+    await rounds()
     ok("nothing happened: sends nothing", calls, [])
     slept[0] = 3600.0
-    await asyncio.sleep(0.03)
+    await rounds()
     ok("after sleep: sends the limit once more", calls, [12])
     cable[0] = "1"
-    await asyncio.sleep(0.03)
+    await rounds()
     ok("charger plugged in: once more", calls, [12, 12])
     task.cancel()
 
@@ -176,6 +180,7 @@ asyncio.run(wake())
 # --- fan ---
 fan = load("fan")
 standard = fan.curve(fan.DEFAULT)
+ok("all presets cool enough, the cool one the most", all(fan.curve(fan.PRESETS["cool"])[i][1] > p[1] for i, p in enumerate(standard) if i < 8) and len(fan.curve(fan.PRESETS["balanced"])), 9)
 for text, good in ((fan.DEFAULT, True), ("40:25 60:30 75:55 90:85", True), ("40:20 90:100", False), ("40:25 60:29 75:55 90:85", False), ("40:25 60:30 80:85", False), ("40:0 90:100", False), ("40:19 90:100", False), ("50:30", False), ("50:30 40:100", False), ("40:50 60:30 90:100", False),
                    ("40:20 95:100", False), ("40:20 90:84", False), ("40:20 90:101", False), ("nonsense", False), ("", False), ("40:20:3 90:100", False)):
     try:
@@ -261,6 +266,10 @@ fan.write, fan.time = flaky, types.SimpleNamespace(sleep=lambda _: None)
 fan.release()
 fan.write = real
 ok("--release tries again if the controller does not answer", (len(tries), fan.read(FAN + "/pwm1_enable")), (3, "2"))
+write(tmp.name + "/etc/ayaneo-fan/curve", fan.PRESETS["cool"])
+sure = fan.Control(standard)
+sure.step(52, 40, 1), sure.use(fan.curve("40:40 60:60 90:100"))
+ok("another curve: no jump, then its own speed", (round(sure.step(52, 40, 1), 1), [sure.step(52, 40, 1) for _ in range(60)][-1]), (31.7, 40))
 write(FAN + "/pwm1_enable", "1")
 fan.release()
 ok("--release gives it to the firmware", fan.read(FAN + "/pwm1_enable"), "2")
@@ -270,6 +279,54 @@ try:
     ok("unreadable temperature ends the service, so systemd releases the fan", False, True)
 except OSError:
     ok("unreadable temperature ends the service, so systemd releases the fan", True, True)
+
+# --- joystick lights ---
+LED, SET, RUN = (tmp.name + p for p in ("/sys/class/leds/ayaneo:rgb:joystick_rings", "/etc/ayaneo-lights", "/run/ayaneo-lights"))
+OWN, DARK = ("0 0 255", "120"), ("0 0 0", "0")
+lights = load("lights")
+
+
+def lamp(shade, brightness):
+    write(LED + "/multi_intensity", shade), write(LED + "/brightness", brightness)
+
+
+def battery(level, status="Charging", behaviour="[auto] inhibit-charge"):
+    write(BAT + "/capacity", f"{level}\n"), write(BAT + "/status", status), write(BAT + "/charge_behaviour", behaviour), write(AC + "/online", "1\n")
+
+
+def plugged(*steps):
+    """Plugs a charger in and does one step in each pause of the service, then pulls it out. Gives what the rings show before each step and
+    after the last, with the second start of the service that udev causes."""
+    seen, steps = [], [lambda: None, *steps, lambda: write(AC + "/online", "0\n")]
+
+    def wait(_):
+        seen.append(lights.rings())
+        steps.pop(0)()
+    lights.run(wait)
+    lights.run(lambda _: None)
+    write(AC + "/online", "1\n")
+    return seen[1:] + [lights.rings()]
+
+
+battery(35), write(SET + "/charging", "40\n"), write(SET + "/color", "0 0 255 120\n"), write(RUN + "/x", ""), lamp(*DARK)
+ok("35 % is orange, then your own color again", plugged(), [("255 90 0", "102"), OWN])
+ok("red, yellow and green", [lights.color(n) for n in (0, 50, 100, 104)], ["255 0 0", "255 128 0", "0 128 0", "0 128 0"])
+ok("follows the battery", [s[0] for s in plugged(lambda: battery(80), lambda: battery(100, "Full"))][:3], ["255 90 0", "102 128 0", "0 128 0"])
+battery(80, "Not charging", "auto [inhibit-charge]")
+ok("green at your charge limit", plugged()[0][0], "0 128 0")
+battery(80, "Discharging")
+ok("the charger is too weak: your own color", plugged()[0], OWN)
+battery(80)
+ok("another brightness counts at once", [s[1] for s in plugged(lambda: write(SET + "/charging", "10  \n"), lambda: write(SET + "/charging", "0"))], ["102", "26", "120", "120"])
+write(SET + "/charging", "40")
+ok("steps back while the window tries colors", plugged(lambda: lamp("9 9 9", "200"), lambda: battery(81), lambda: lamp("102 128 0", "102"))[1:4], [("9 9 9", "200"), ("9 9 9", "200"), ("97 128 0", "102")])
+ok("  and your color is still the old one", lights.own(), OWN)
+ok("a color from another program stays and is remembered", (plugged(lambda: lamp("9 9 9", "200"))[-1], lights.read(SET + "/color")), (("9 9 9", "200"), "9 9 9 200"))
+write(AC + "/online", "0"), write(SET + "/color", "0 0 255 120"), lamp(*DARK), os.remove(RUN + "/last")
+lights.run(lambda _: None)
+ok("after a restart: your color comes back", lights.rings(), OWN)
+write(SET + "/color", "0 0 256 120")
+ok("a typing error in a setting: dark, and the usual brightness", (lights.own(), write(SET + "/charging", "bright"), battery(0), lights.charge()), (DARK, None, None, ("255 0 0", "76")))
 
 print(f"{failed} FAILED" if failed else "ALL OK")
 sys.exit(failed > 0)

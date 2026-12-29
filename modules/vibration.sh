@@ -39,7 +39,7 @@ strength_values() {
   local k=$((20 + 2 * $1)); [ $k -gt 100 ] && k=100
   if [ "$1" = 0 ]; then echo "0 0 1 0 0"; else echo "$(($1 * 5 / 8)) $1 $k 0 100"; fi
 }
-vibration_strength() { strength_values "$1" | put /etc/ayaneo-haptics/level; }
+vibration_strength() { strength_values "$1" | put /etc/ayaneo-haptics/level; yours /etc/ayaneo-haptics/level; }
 valid_strength() { [[ $1 =~ ^[0-9]{1,3}$ ]] && [ "$((10#$1))" -le 100 ]; }
 vibration_undo() {
   rm -f "$T/etc/systemd/system/inputplumber.service.d/ayaneo-haptics.conf"
