@@ -38,12 +38,12 @@ def shown(*rows):
     return out.getvalue()
 
 
-#        time                   game gpu  mhz   mem   cpu   temp chip bat fan   thr cpu mem io swap free load
-calm = ["2026-12-29 18:00:01", 1, 95, 2400, 2800, 4000, 70, 30, 45, 2500, 0, 5, 0, 2, 0, 6000, 3.0]
-slow = ["2026-12-29 18:01:07", 1, 97, 800, 2800, 1200, 98, 12, 25, 4800, 20, 5, 40, 2, 120, 300, 260.0]
-assert "none" in shown(calm) and "2026-12-29 18:00" in shown(calm)
+#        time                   game gpu  mhz   mem   cpu   temp chip bat fan   thr cpu mem io swap free load repaired
+calm = ["2026-12-29 18:00:01", 1, 95, 2400, 2800, 4000, 70, 30, 45, 2500, 0, 5, 0, 2, 0, 6000, 3.0, 7]
+slow = ["2026-12-29 18:01:07", 1, 97, 800, 2800, 1200, 98, 12, 25, 4800, 20, 5, 40, 2, 120, 300, 260.0, 9]
+assert "memory transfers" not in shown(calm, calm) and "none" in shown(calm) and "2026-12-29 18:00" in shown(calm)
 text = shown(calm, slow)
-for part in ("98 degrees", "260 jobs", "memory 40 %", "120 MB", "only at 800 MHz", "18:01:07"):
+for part in ("98 degrees", "260 jobs", "memory 40 %", "120 MB", "only at 800 MHz", "18:01:07", "2 memory transfers"):
     assert part in text, part + " missing in:\n" + text
 assert "SSD 2" not in text
 assert "No game" in shown()

@@ -162,9 +162,10 @@ sleep all the time. Waking up takes about half a second. In
 the fan on and no reaction to the power button. Once the device was switched off by force during that. It looks like false
 events from the USB-C display connection: with no charger or USB device in the log, up to a thousand of them waited in the graphics driver, which
 works through all of them before it sleeps ([details](docs/findings.md#falling-asleep-slowly)). With `standby`, the driver ignores
-these events as long as no screen is connected. When you plug in a charger, a dock or a USB device, it looks for a screen for 20 seconds.
-A bare adapter cable may go unnoticed. Then let the device sleep once with the screen connected. The search has not been
-tried with a real screen yet. `journalctl -u ayaneo-standby-guard` shows how many false events came in and at which port.
+these events as long as no screen is connected. It looks for a screen when you plug in a charger, a dock or a USB device, when a
+connected screen disappears, and when only a few display events come in, as from a television that is switched on. If a screen stays
+dark anyway, let the device sleep once with the screen connected. None of this has been tried with a real screen yet.
+`journalctl -u ayaneo-standby-guard` shows how many false events came in and at which port.
 
 Flashing a BIOS can brick the device, and this project neither does it for you nor ships the files. With 2.16, shut the device
 down when you will not use it for a day or more.
@@ -194,9 +195,9 @@ BIOS 2.16 unless noted.
   device, including failed builds, a controller that does not come back and repeated runs. `tests/test_services.py` checks the
   background services of `tdp` and `charge`.
 - **`standby` so far:** its first version caught a real pile-up of 300 jobs on the idle desktop. The driver's switch stopped it from growing, but
-  the waiting jobs still took their time. The current version keeps the switch on from the start. In Hi-Fi RUSH it ignored 241 false events
-  in one minute without a single job waiting. Five sleeps since then took 0.2 seconds each. The device came back within a second, after a
-  few seconds of sleep as well as after a whole night.
+  the waiting jobs still took their time. The current version keeps the switch on from the start. In Hi-Fi RUSH it ignored at least 241 false
+  events in one minute without a single job waiting. Five sleeps since then took 0.2 seconds each. The device came back within a second, after a
+  few seconds of sleep as well as after a whole night. The search for a screen was rewritten after that and has only run in the simulation.
 - **`sensor` so far:** on the device the sensor's interrupts went from about 4800 a second to none, and InputPlumber from 9 to 2.8 % of a core. The
   controller kept working. The idle desktop drew 5.3 instead of about 6 W, measured on two different days.
 - **Not confirmed yet:** whether the extra Xbox controller stays away after every sleep (the first version of the rule failed in some, the

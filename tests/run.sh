@@ -98,27 +98,39 @@ fresh "standby helper"; P=$R/sys/kernel/debug/dri/0/amdgpu_dm_disable_hpd; G=$HE
 /bin/bash "$G" before; ok "display detection off for sleep" eq "$(cat "$P")" 1; /bin/bash "$G" after; ok "on again after sleep" eq "$(cat "$P")" 0
 : >"$R/run/ayaneo-standby/hold"; /bin/bash "$G" before; /bin/bash "$G" after; ok "stays off while the guard holds it" eq "$(cat "$P")" 1
 /bin/bash "$G" release; ok "stopping the guard switches it on" eq "$(cat "$P")" 0
-# The fake sleep notes the switch each time, runs the next line of the script "steps" and ends the loop when none is left.
+# The fake sleep notes the switch each time, and "a" if the ports were asked. It runs the next line of "steps" and ends the loop when none is left.
 cat >"$FAKE/sleep" <<'X'
 #!/bin/bash
-S=$AYA_TEST_ROOT/state; echo "$1:$(cat "$AYA_TEST_ROOT/sys/kernel/debug/dri/0/amdgpu_dm_disable_hpd")" >>"$S/sleeps"
+S=$AYA_TEST_ROOT/state D=$AYA_TEST_ROOT/sys/kernel/debug/dri/0; q=''; [ -s "$D/DP-2/trigger_hotplug" ] && q=a; : >"$D/DP-2/trigger_hotplug"
+echo "$(cat "$D/amdgpu_dm_disable_hpd")$q" >>"$S/sleeps"
 [ -s "$S/steps" ] || exit 1
 l=$(head -1 "$S/steps"); sed -i.x 1d "$S/steps"; cd "$AYA_TEST_ROOT" && eval "$l"; exit 0
 X
-printf '#!/bin/bash\necho "S kworker/1:0H-events_highpri"\n' >"$FAKE/ps"; chmod +x "$FAKE/ps" "$FAKE/sleep"
-watch() { rm -f "$S/sleeps"; echo 0 >"$P"; printf '%s\n' "$@" >"$S/steps"; AYA_TEST_STEP=5 PATH="$FAKE:$PATH" /bin/bash "$G" watch >"$S/out" 2>&1; }
-DP=sys/class/drm/card0-DP-2/status USB=sys/bus/usb/devices; echo disconnected >"$R/$DP"; mkdir -p "$R/$USB/1-4" "$R/$USB/1-2" "$R/sys/class/power_supply/ACAD" "$R/sys/kernel/debug/dri/0/DP-2"
-echo fixed >"$R/$USB/1-4/removable"; echo 0 >"$R/sys/class/power_supply/ACAD/online"; T2=sys/kernel/debug/dri/0/DP-2/trigger_hotplug; : >"$R/$T2"
-watch : :; ok "nothing plugged in: events are ignored" eq "$(xargs <"$S/sleeps")" "5:1 5:1 5:1"
-watch "rm $USB/1-4/removable" "echo fixed >$USB/1-4/removable" :; ok "the built-in pad coming back changes nothing" eq "$(xargs <"$S/sleeps")" "5:1 5:1 5:1 5:1"
-watch "echo 1 >sys/class/power_supply/ACAD/online" : "echo connected >$DP" : "echo disconnected >$DP; echo 0 >sys/class/power_supply/ACAD/online" :
-ok "charger with a screen: listens until the screen is gone" eq "$(xargs <"$S/sleeps")" "5:1 5:0 10:0 5:0 5:0 5:1 5:1"; ok "asks the ports" eq "$(cat "$R/$T2")" 1
-watch "echo removable >$USB/1-2/removable" : : :; ok "USB stick without a screen: looks once" eq "$(xargs <"$S/sleeps")" "5:1 5:0 10:0 5:0 5:1"
-echo connected >"$R/$DP"; watch :; ok "screen at start: listens" eq "$(xargs <"$S/sleeps")" "5:0 5:0"; echo disconnected >"$R/$DP"
-E=$R/sys/kernel/tracing/instances/ayaneo-display; mkdir -p "$E/events/amdgpu/amdgpu_iv"
-for i in {1..30}; do echo " <idle>-0 [013] d.h1. 12.3: amdgpu_iv: ih:0 client_id:4 src_id:9 ring:0 vmid:0 timestamp: 5 pasid:0 src_data: 00000007 00000000 00000000 00000000"; done >"$E/trace"
-watch : : : : : : : : : : : :; ok "names the port in the log" says "^30 display events in a minute: port 2 signal 30, 0 jobs waiting"; ok "counts from zero again" test ! -s "$E/trace"
-ok "records only display events" eq "$(cat "$E/events/amdgpu/amdgpu_iv/filter")" "client_id == 4 && src_id == 9"
+printf '#!/bin/bash\necho "S kworker/1:0H-events_highpri"\n' >"$FAKE/ps"; printf '#!/bin/bash\necho "${AYA_TEST_STATE:-running}"\n' >"$FAKE/systemctl"; chmod +x "$FAKE"/*
+watch() { rm -f "$S/sleeps"; echo 0 >"$P"; : >"$R/$E/trace"; printf '%s\n' "$@" >"$S/steps"; PATH="$FAKE:$PATH" /bin/bash "$G" watch >"$S/out" 2>&1; }
+switch() { eq "$(xargs <"$S/sleeps")" "$1"; }
+DP=sys/class/drm/card0-DP-2/status USB=sys/bus/usb/devices AC=sys/class/power_supply/ACAD/online E=sys/kernel/tracing/instances/ayaneo-display D=sys/kernel/debug/dri/0
+mkdir -p "$R/$USB/1-4" "$R/$USB/1-2" "$R/$USB/usb1" "$R/sys/class/power_supply/ACAD" "$R/sys/class/power_supply/pad" "$R/$D/DP-2" "$R/$E/events/amdgpu/amdgpu_iv"
+echo disconnected >"$R/$DP"; echo fixed >"$R/$USB/1-4/removable"; echo unknown >"$R/$USB/usb1/removable"; echo 0 >"$R/$AC"; echo Mains >"$R/${AC%online}type"; : >"$R/$D/DP-2/trigger_hotplug"
+# events NUMBER PORT adds display events to the kernel's record, 1 is a plug at port 2, 7 a short signal there
+events() { local i; for ((i = 0; i < $1; i++)); do echo " <idle>-0 [013] d.h1. 12.3: amdgpu_iv: ih:0 client_id:4 src_id:9 ring:0 vmid:0 timestamp: 5 pasid:0 src_data: 0000000$2 00000000 00000000 00000000"; done; }
+events 30 7 >"$S/flood"; events 3 1 >"$S/few"; FEW="cat state/few >>$E/trace" FLOOD="cat state/flood >>$E/trace"
+watch : :; ok "nothing plugged in: events are ignored" switch "1 1 1"
+watch "rm $USB/1-4/removable" "echo fixed >$USB/1-4/removable" :; ok "the built-in pad coming back changes nothing" switch "1 1 1 1"
+watch "echo 1 >$AC" : "echo connected >$DP" : "echo disconnected >$DP" : : : :; echo 0 >"$R/$AC"
+ok "charger with a screen: asks, listens, asks again when it is gone" switch "1 1a 1 0 0 1a 1 1a 1 1"
+watch "echo unknown >$USB/1-2/removable" : : : :; rm "$R/$USB/1-2/removable"; ok "USB device without a screen: asks twice" switch "1 1a 1 1a 1 1"
+echo Battery >"$R/sys/class/power_supply/pad/type"; watch "echo 1 >sys/class/power_supply/pad/online" :; ok "battery of a wireless controller: no question" switch "1 1 1"
+echo connected >"$R/$DP"; watch :; ok "screen at start: listens" switch "0 0"; echo disconnected >"$R/$DP"
+watch "$FEW" "$FEW" "$FEW" : : : : : : : : : :; ok "a few events: asks twice, then again after a minute" switch "1 1a 1 1a 1 1 1 1 1 1 1 1 1 1a"
+watch "$FLOOD" "$FLOOD" :; ok "a flood of events: no question" switch "1 1 1 1"
+watch "$FLOOD" : : : : : : : : : : :; ok "names the port in the log" says "^30 display events in a minute: port 2 signal 30, 0 jobs waiting"; ok "counts from zero again" test ! -s "$R/$E/trace"
+watch "$FEW" "$FEW" "$FEW" "$FEW" "$FEW" "$FEW" "$FEW" "$FLOOD" : : : :; ok "names plug and signal" says "^51 display events in a minute: port 2 plug 21, port 2 signal 30, 0 jobs"
+watch "printf '\nMST topology for connector 5\n' >$D/amdgpu_mst_topology" : ": >$D/amdgpu_mst_topology" :; ok "dock for several screens: listens without a screen" switch "1 0 0 1a 1"
+watch "echo 0 >$D/amdgpu_dm_disable_hpd" :; ok "corrects the switch if something else changed it" switch "1 1 1"
+ok "records only display events" eq "$(cat "$R/$E/events/amdgpu/amdgpu_iv/filter")" "client_id == 4 && src_id == 9"
+echo 1 >"$P"; AYA_TEST_STATE=stopping PATH="$FAKE:$PATH" /bin/bash "$G" release; ok "shutdown: stays off" eq "$(cat "$P")" 1
+PATH="$FAKE:$PATH" /bin/bash "$G" release; ok "stopped by hand: on again" eq "$(cat "$P")" 0
 
 [ $BAD = 0 ] && echo "ALL OK" || echo "$BAD FAILED"
 exit $((BAD > 0))

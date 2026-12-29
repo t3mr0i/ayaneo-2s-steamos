@@ -242,7 +242,7 @@ Time from "Suspending console" to the point where the hardware sleeps, all on 28
 | 21:43 | game, 30 W and automatic GPU clock | broken off after 122 s, second attempt 64 s |
 | 21:56 | desktop | 71 s |
 | 00:36 and 00:37 | game, three and four minutes, display detection off | 0.2 s |
-| 01:01 and 01:03 | game, two and four minutes, current `standby`, 241 false events in the minute before the first | 0.2 s |
+| 01:01 and 01:03 | game, two and four minutes, current `standby`, at least 241 false events in the minute before the first | 0.2 s |
 | 01:04 and 01:05, three times | game, current `standby` | 0.2 s |
 
 So the 21:08 case was probably the same slow sleep and not a crash. The game, the power limit and a fixed GPU clock are not the cause:
@@ -266,11 +266,20 @@ minute, whatever is done at that point. That is why the switch now stays on whil
 
 The current version went through that on the same night. `standby-guard.sh` records every display event with the kernel's trace point
 `amdgpu_iv` and writes the count for each port to the journal. In Hi-Fi RUSH it counted 241 short signals in one minute, all from port 3
-of the graphics chip, and no job was waiting. At 64 ms each they would have blocked sleep for about 15 seconds. The sleep 19 seconds
+of the graphics chip, and no job was waiting. At 64 ms each they would have blocked sleep for at least 15 seconds. The real number may be
+higher: the kernel's record held only about 240 to 300 entries then. It is larger now and read every five seconds. The sleep 19 seconds
 later took 0.2 seconds.
 
 Not known: why the signals come, and only at times. Port 3 is probably the USB-C connector `DP-2`, if the chip counts `eDP-1`, `DP-1`, `DP-2` in
 this order. The hotplug events in KDE's log fit that, but the built-in screen `eDP-1` is not ruled out.
+
+The switch has a price: `handle_hpd_irq_helper` and `handle_hpd_rx_irq` return at once and remember nothing, so a screen that appears
+while the switch is on stays dark. The guard therefore asks the ports itself. `trigger_hotplug` in debugfs does not look at the switch,
+finds a screen and tells the desktop. It asks when a charger or USB device appears, when a connected screen is gone (a quick replug, or a
+dock that needs longer after sleep), and when a round of five seconds brings 1 to 15 events. More than that is taken for a flood. Such
+events lead to a question at most once a minute, later every ten minutes. A dock for several screens announces each screen by a short
+signal, so the driver listens as soon as `amdgpu_mst_topology` lists one. During a shutdown the switch stays on, because the driver waits
+for its jobs there too.
 
 ## Motion sensor
 
@@ -283,6 +292,21 @@ a second from the sensor's I2C bus, all on processor 3, 9 % of one core for Inpu
 0 and then blacklists both drivers. On the device this brought the interrupts to 0
 and InputPlumber to 2.8 %. The idle desktop then drew 5.3 W (median of 40
 seconds) instead of 5.9 to 6.1 W the evening before. Not a strict comparison: the brightness was not written down the first time.
+
+## Memory errors
+
+The kernel logged three corrected memory errors in games on 28 and 29 December, and the hardware counter showed 7 since the last start, all on
+the second of four memory channels (`umc_1`). Error code 12 means a failed transfer between the processor and the memory chip
+([AMD's register reference](https://docs.amd.com/v/u/en-US/57019-A0-PUB_3.00), "LinkEccErr"). The hardware corrected
+all of them. No uncorrected error was logged. The oldest log on the device starts on 28 December at 14:28, shortly before BIOS 2.15, so whether 2.16 had them too
+is unknown. Laptops with the processor generation before show the same code,
+[one of them passed five hours of memory tests](https://discussion.fedoraproject.org/t/72301). Read the counter with:
+
+```bash
+cat /sys/devices/system/machinecheck/machinecheck0/umc_*/misc_umc/error_count
+```
+
+`tools/game-log.py` writes it down during play. Many more errors every day, a line with "Uncorrected", or crashes would point to a real problem.
 
 ## USB-C and display
 

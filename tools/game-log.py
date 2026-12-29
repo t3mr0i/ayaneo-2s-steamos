@@ -10,7 +10,7 @@ import csv, glob, os, struct, sys, time
 
 FILE = os.path.expanduser("~/.local/state/ayaneo-2s/game-log.csv")
 FIELDS = ["time", "game", "gpu_busy", "gpu_mhz", "mem_mhz", "cpu_mhz", "temp", "chip_w", "battery_w", "fan", "throttle",
-          "cpu_wait", "mem_wait", "io_wait", "swap_mb", "free_mb", "load"]
+          "cpu_wait", "mem_wait", "io_wait", "swap_mb", "free_mb", "load", "repaired"]
 # what a second has to look like to be worth a line in the report, and what it means
 SIGNS = [
     ("temp", lambda v, r: v >= 95, "chip at %d degrees, it slows itself down"),
@@ -61,6 +61,11 @@ def metrics(path):
     return max(struct.unpack_from("<8H", b, 88)), struct.unpack_from("<I", b, 108)[0]
 
 
+def repaired():
+    """Memory transfers with an error that the hardware corrected since the start, on all channels."""
+    return sum(number(p) for p in glob.glob("/sys/devices/system/machinecheck/machinecheck0/umc_*/misc_umc/error_count"))
+
+
 def level(path):
     """The clock that a pp_dpm file marks with a star."""
     return next((int("".join(c for c in l.split()[1] if c.isdigit())) for l in text(path).splitlines() if l.endswith("*")), 0)
@@ -83,7 +88,7 @@ def record(hours):
         w.writerow(FIELDS)
         while time.time() < end:
             if time.monotonic() >= look:  # looking through all programs is the expensive part
-                app, look = game(), time.monotonic() + 15
+                app, errors, look = game(), repaired(), time.monotonic() + 15
             time.sleep(1 if app else 15)
             new, now = counters(), time.monotonic()
             d, s, old, t = [n - o for n, o in zip(new, old)], now - t, new, now
@@ -96,7 +101,7 @@ def record(hours):
                         level(gpu + "/pp_dpm_mclk"), cpu,
                         number(core + "/temp1_input", 1e3), number(amd + "/power1_average", 1e6),
                         number("/sys/class/power_supply/BAT0/power_now", 1e6), number(fan + "/fan1_input"), "%x" % bits, *wait,
-                        round(d[3] * 4096 / 1e6), free, text("/proc/loadavg").split()[0]])
+                        round(d[3] * 4096 / 1e6), free, text("/proc/loadavg").split()[0], errors])
             f.flush()
 
 
@@ -123,6 +128,9 @@ def report():
             print("  %d x " % len(hit) + says % worst[k] + ", worst at " + worst["time"][11:])
     if not any(test(r[k], r) for k, test, _ in SIGNS for r in rows):
         print("  none")
+    n = sum(max(0, b["repaired"] - a["repaired"]) for a, b in zip(rows, rows[1:]))
+    if n:
+        print("\n%d memory transfers failed and were corrected, see docs/findings.md, Memory errors" % n)
 
 
 if __name__ == "__main__":
