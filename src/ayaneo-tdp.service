@@ -1,6 +1,8 @@
 [Unit]
 Description=Power limit for the AYANEO 2S, set by Steam
-After=ayaneo-drivers.service
+After=ayaneo-start.service ayaneo-drivers.service
+# Left out if the last start went wrong, see start-guard.sh
+ConditionPathExists=!/run/ayaneo-2s.paused
 # Only one program may set the watts. Starting Handheld Daemon stops this service, and the other way round
 Conflicts=hhd@USER.service hhd_local@USER.service hhd.service
 Before=hhd@USER.service hhd_local@USER.service hhd.service

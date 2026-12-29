@@ -67,7 +67,7 @@ metered() { case $(busctl get-property org.freedesktop.NetworkManager /org/freed
 driver_source() { # NAME FOLDER
   case $1 in
     acpi_call) cp "$T$BASE"/build/root/usr/src/acpi_call-*/acpi_call.c "$2/" ;;
-    ayaneo-platform) cp "$HERE/src/drivers/ayaneo-platform.c" "$2/" ;;
+    ayaneo-platform | ayaneo-bmi323) cp "$HERE/src/drivers/$1.c" "$2/" ;;
     ayaneo-ec) cp "$HERE/src/drivers/ayaneo-ec.c" "$2/" && patch -s -p4 -d "$2" <"$HERE/src/ayaneo-ec-2s.patch" ;;
   esac || die "no source for the driver $1"
 }

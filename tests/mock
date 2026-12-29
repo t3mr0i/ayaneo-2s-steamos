@@ -28,6 +28,7 @@ case $C in
   nproc) echo 1 ;;
   df) printf 'Avail\n%s\n' "$(cat "$S/free")" ;;
   depmod | chown | pacman-key | sync) ;;
+  systemd-notify) [ ! -e "$S/crash" ] || kill -9 "$PPID" ;;   # the device goes down right after the start
   sleep) c=$R/sys/class/sound/hwC1D0 # the sound driver looks at its pins again
     if [ -f "$c/reconfig" ] && [ -s "$c/reconfig" ]; then : >"$c/reconfig"
       case $(cat "$c/user_pin_configs") in "0x1a 0x411111f0") [ -e "$S/pin-ignored" ] || jack 0x15 ;; "0x1a 0x0421111f") jack 0x1a ;; esac
@@ -46,6 +47,7 @@ case $C in
     case $n in
       acpi_call) mkdir -p "$R/proc/acpi"; : >"$R/proc/acpi/call" ;;
       ayaneo-platform) mkdir -p "$R/sys/class/leds/ayaneo:rgb:joystick_rings"; echo "[oem] keep off" >"$R/sys/class/leds/ayaneo:rgb:joystick_rings/suspend_mode" ;;
+      ayaneo-bmi323) [ ! -e "$S/bmi323" ] || echo -4096 >"$IIO/in_accel_z_raw" ;;
       ayaneo-ec) echo ayaneo_ec >"$FAN/name"; echo "[auto] inhibit-charge" >"$R/sys/class/power_supply/BAT0/charge_behaviour" ;;
     esac ;;
   modprobe) case $ALL in
@@ -100,7 +102,8 @@ case $C in
       *Metered) echo "u $(cat "$S/metered" 2>/dev/null || echo 4)" ;;
       --user*MaxChargeLevel) [ -e "$R/etc/steamos-manager/remotes.d/ayaneo-charge.toml" ] && echo "i -1" ;;
       --user*TdpLimitMax) [ -e "$R/etc/steamos-manager/remotes.d/ayaneo-tdp.toml" ] && echo "u 30" ;;
-      *Enabled) if [ -e "$S/no-return" ] && [ -e "$R/etc/ayaneo-haptics/haptics.so" ]; then exit 1; fi; echo "b true" ;;
+      *Capabilities) [ -e "$S/no-gyro" ] || echo 'as 2 "Gamepad:Button:Guide" "Gamepad:Gyro"' ;;
+      *Enabled) if [ -e "$S/bad-table" ] && [ -e "$R/etc/inputplumber" ]; then exit 1; elif [ -e "$S/no-return" ] && [ -e "$R/etc/ayaneo-haptics/haptics.so" ]; then exit 1; fi; echo "b true" ;;
       *TargetDevices) echo 'as 1 "/org/shadowblip/InputPlumber/devices/target/gamepad0"' ;;
     esac ;;
   hhdctl)
@@ -109,6 +112,7 @@ case $C in
       get) has "hhd@$(id -un).service" active || exit 1; sed -n "s/^$1=//p" "$S/hhd" | tail -1 ;;
       set) for x in "$@"; do echo "$x" >>"$S/hhd"; case $x in controllers.handheld.controller_mode.mode=disabled) [ -e "$S/hhd-stuck" ] || nopad 7 ;; controllers.handheld.controller_mode.mode=*) pad 7 "Steam Controller (HHD)" ;; esac; done ;;
     esac ;;
+  kdialog) case $ALL in *--menu*"How strong"*) echo 12 ;; *--menu*) cat "$S/choice" ;; *--warningcontinuecancel*) [ ! -e "$S/cancel" ] ;; esac ;;
   steamosctl) case $1 in get-tdp-limit) cat "$S/tdp" ;; set-tdp-limit) echo "$2" >"$S/tdp" ;; esac ;;
   journalctl) cat "$S/journal" 2>/dev/null ;;
   *) echo "MOCK: unknown command $C" >&2; exit 99 ;;

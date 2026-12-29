@@ -1,6 +1,8 @@
 [Unit]
 Description=Quiet fan curve for the AYANEO 2S
-After=ayaneo-drivers.service
+After=ayaneo-start.service ayaneo-drivers.service
+# Left out if the last start went wrong, see start-guard.sh
+ConditionPathExists=!/run/ayaneo-2s.paused
 Conflicts=hhd@USER.service hhd_local@USER.service hhd.service
 Before=hhd@USER.service hhd_local@USER.service hhd.service
 StartLimitIntervalSec=0

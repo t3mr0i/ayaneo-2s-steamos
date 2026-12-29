@@ -5,7 +5,7 @@ standby_about() { echo "falls asleep at once, even after false display events"; 
 standby_check() { grep -qsw amdgpu "$T/proc/modules" || die "the graphics driver amdgpu is not loaded"; }
 standby_state() {
   if [ ! -e "$T/etc/ayaneo-standby/guard.sh" ]; then echo "not installed"
-  elif cmp -s "$HERE/src/standby-guard.sh" "$T/etc/ayaneo-standby/guard.sh"; then echo installed
+  elif same standby-guard.sh /etc/ayaneo-standby/guard.sh && same ayaneo-standby-guard.service /etc/systemd/system/ayaneo-standby-guard.service; then echo installed
   else echo outdated; fi
 }
 standby_install() {

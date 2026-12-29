@@ -1,11 +1,18 @@
 -- Checks src/display.lua the way gamescope uses it.   luajit tests/test_display.lua
 gamescope = { config = { known_displays = {} } }
-dofile((arg[0]:match("^(.*)/") or ".") .. "/../src/display.lua")
-local d, bad = gamescope.config.known_displays.ayaneo_2s_wuxga, 0
+local file, open, bad = (arg[0]:match("^(.*)/") or ".") .. "/../src/display.lua", io.open, 0
+io.open = function() return { close = function() end } end
+dofile(file)
+local left_out = gamescope.config.known_displays.ayaneo_2s_wuxga == nil
+io.open = function(path) if path ~= "/run/ayaneo-2s.paused" then return open(path) end end
+dofile(file)
+io.open = open
+local d = gamescope.config.known_displays.ayaneo_2s_wuxga
 local function ok(what, got, want)
     if got ~= want then bad = bad + 1 end
     print((got == want and "ok    " or "FAIL  ") .. what .. (got == want and "" or (": got " .. tostring(got) .. ", wanted " .. tostring(want))))
 end
+ok("does nothing after a start that went wrong", left_out, true)
 ok("knows the panel of the 2S", d.matches({ vendor = "MLI", model = "WUXGA" }), 5000)
 ok("leaves other panels alone", d.matches({ vendor = "XYZ", model = "WUXGA" }), -1)
 ok("leaves a television alone", d.matches({ vendor = "GSM", model = "LG TV" }), -1)

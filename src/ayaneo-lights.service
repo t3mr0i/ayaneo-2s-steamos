@@ -1,0 +1,11 @@
+[Unit]
+Description=Joystick lights back to their own color
+ConditionPathExists=/sys/class/leds/ayaneo:rgb:joystick_rings/brightness
+# A loose plug can start this many times in a row. The last one counts
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+WorkingDirectory=/sys/class/leds/ayaneo:rgb:joystick_rings
+# The firmware needs a moment until it has painted them
+ExecStart=/bin/sh -c 'sleep 2; read -r b <brightness && echo "$$b" >brightness'

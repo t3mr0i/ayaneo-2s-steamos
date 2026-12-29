@@ -15,7 +15,7 @@ charge_check() {
 charge_state() {
   if [ ! -e "$T/etc/steamos-manager/remotes.d/ayaneo-charge.toml" ] || [ ! -e "$T/etc/ayaneo-charge/charge-limit.py" ]; then echo "not installed"
   elif charge_driver && { [ -e "$T$DRV/ayaneo-ec.ko" ] || ! grep -qsx ayaneo-ec "$T$BASE/wanted"; } && { ! charge_fits || [ -e "$T$EC_KEEP" ]; }; then
-    if cmp -s "$HERE/src/charge-limit.py" "$T/etc/ayaneo-charge/charge-limit.py"; then echo installed; else echo outdated; fi
+    if same charge-limit.py /etc/ayaneo-charge/charge-limit.py && same ayaneo-charge-limit.service /etc/systemd/system/ayaneo-charge-limit.service; then echo installed; else echo outdated; fi
   elif charge_driver; then echo outdated
   elif [ -e "$T$DRV/ayaneo-ec.ko" ]; then echo "needs restart"
   else echo "driver missing"; fi

@@ -12,19 +12,21 @@ The name in brackets is the module, which you can install or remove on its own.
 
 | What you notice | Before | After |
 |---|---|---|
-| Buttons (`controller`) | Setups with Handheld Daemon show Steam an Xbox controller | Steam sees a Steam Deck controller, with Deck layouts |
+| Buttons (`controller`) | Setups with Handheld Daemon show Steam an Xbox controller | Steam sees a Steam Deck controller, with Deck layouts. LC and RC are L4 and R4 |
 | Watts (`tdp`) | No TDP slider in Steam | Slider from 4 to 30 W. At 8 W the chip draws 10 W under full load, at 15 W it draws 17 W |
 | Vibration (`vibration`) | Every menu tick is a 50 to 150 ms buzz at full strength | 20 ms clicks and softer rumble, strength 0 to 100 |
 | Fan (`fan`) | 2540 rpm after a minute of full load at 15 W | 1500 rpm, 2 °C warmer |
 | Battery (`charge`) | Always charges to 100 % | Charge limit in Steam's settings, for example 80 %. New, not run on the real battery yet |
-| Lights (`leds`) | Joystick rings glow while the device sleeps | The driver switches them off for sleep |
+| Lights (`leds`) | Joystick rings glow while the device sleeps, and change color with the charger | Off for sleep, and back to your color after plugging. New, nobody has watched it yet |
 | Sleep (`standby`) | Falling asleep sometimes takes one to two minutes with a black screen | It takes 0.2 seconds |
-| Motion control (`sensor`) | SteamOS can pick the wrong driver for the sensor, then it answers only zeros | Tries the right one. A dead sensor is switched off, which saves power |
+| Motion control (`sensor`) | SteamOS can pick the wrong driver for the sensor, then it answers only zeros. And its numbers are too small for Steam | Finds the right driver, also for the other sensor in the SuiPlay0X1, and sends the numbers of a Steam Deck. New, not run on a real sensor yet |
 | Smooth picture (`display`) | 60 Hz only, so a game with 50 frames stutters | 48 to 60 Hz, switched by Steam's frame limit. New, not seen on the real screen yet |
 | Wired headphones (`headphones`) | SteamOS turns the volume of the wrong jack, so they are almost silent | Should be normal. New, nobody has listened yet |
 
-**Status, December 2026:** version 2 as a whole has not been installed on a real device yet, only on a simulated one. Its parts were developed and
-measured on one AYANEO 2S, [this list](#what-was-tested) says which ones ran there. This is not an official AYANEO package.
+**Status, December 2026:** version 2 was installed on one real device on 29 December, as an update from version 1, and all ten modules reported success.
+Added since then and so far only run on a simulated device: the start guard, motion control, the extra buttons, the light color after plugging, and the double-tap
+start. [This list](#what-was-tested) has the details. The device is a **SuiPlay0X1 with the BIOS of the AYANEO 2S**, nearly the same hardware.
+This is not an official AYANEO package.
 
 ## Install
 
@@ -34,11 +36,18 @@ explains it.
 
 **If you use Handheld Daemon:** the script switches it off and its menu disappears. `--uninstall` brings it back.
 
-You need an AYANEO 2S with SteamOS 3.9 and an internet connection. Close your game, switch to desktop mode, open Konsole and enter the
-two lines above. Have a keyboard ready: the controller can drop out for up to a minute, and the script asks how strong the vibration
-should be. It asks for your password. If your device has none yet, it lets you choose one.
+You need an AYANEO 2S with SteamOS 3.9 and an internet connection. Close your game and switch to desktop mode. Then either
+
+- **without typing commands:** on this page tap *Code*, then *Download ZIP*. Unpack it and double-tap `AYANEO 2S` in the folder. The same window later finds problems, changes
+  the vibration and removes everything. Or
+- **in Konsole:** enter the two lines above. The script also asks how strong the vibration should be.
+
+Have a keyboard ready, because the controller can drop out for up to a minute. The script asks for your password. If your device has none yet, it lets you choose one.
 
 It downloads about 220 MB, so the time depends on your connection. Then shut the device down completely and switch it on again. If the installation was interrupted, run it again.
+
+**If the device ever does not start properly afterwards:** hold the power button until it is off, then switch it on again. That start goes without
+this package, so you can use the device and look for the reason ([details](#if-a-start-goes-wrong)).
 
 ```bash
 cd ayaneo-2s-steamos
@@ -50,9 +59,9 @@ cd ayaneo-2s-steamos
 git pull && ./install.sh                         # newer version, your settings stay
 ```
 
-**After a SteamOS update you should not have to do anything** (only simulated so far). The settings are on SteamOS' keep list. The three kernel drivers have to be built
+**After a SteamOS update you should not have to do anything** (only simulated so far). The settings are on SteamOS' keep list. The kernel drivers have to be built
 again for a new kernel. The device does that by itself in the background as soon as it is online, but not over a phone hotspot. Until then the
-fan curve still works, the watt slider, the charge limit and the lights do not.
+fan curve still works, the watt slider, the charge limit and the lights do not. On a SuiPlay0X1 motion control waits for its driver too.
 
 ## Something does not work
 
@@ -66,13 +75,21 @@ cd ~/ayaneo-2s-steamos
 If its advice does not help, [open an issue](https://github.com/t3mr0i/ayaneo-2s-steamos/issues/new/choose) and attach the report.
 `./install.sh --uninstall` undoes everything.
 
+### If a start goes wrong
+
+A start counts as good after two minutes with a working controller, or when the device is shut down properly before that. After any other start, the next one
+leaves out the drivers, services, vibration and picture settings of this package. The controller stays. `./ayaneo-doctor` then says so, and which driver it was, if one
+crashed. The start after that tries again, in case only the battery was empty. If that goes wrong too, the package stays out until SteamOS brings a new
+kernel or you run `./install.sh` again. An endless loop of crashes is not possible this way. Only tried with simulated crashes so far.
+
 ## What the script does to your system
 
 - It leaves SteamOS' system partition alone. Write protection stays on, no package is installed there, and the kernel, the boot image, the
   BIOS and the embedded controller's firmware stay as they are.
 - It builds three drivers for your exact kernel in a folder of its own: `acpi_call`, [ayaneo-platform](https://github.com/ShadowBlip/ayaneo-platform)
-  and Linux' own `ayaneo-ec` with [one correction](#charge-limit). Compiler and kernel headers come from Valve's package server, with signatures
-  checked. The driver sources are fixed versions, two of them [in this repository](src/drivers), the third from Valve. This downloads about 220 MB,
+  and Linux' own `ayaneo-ec` with [one correction](#charge-limit). A device with the sensor of the SuiPlay0X1 gets a small fourth one, `ayaneo-bmi323`.
+  Compiler and kernel headers come from Valve's package server, with signatures
+  checked. The driver sources are fixed versions, `acpi_call` from Valve and the others [in this repository](src/drivers). This downloads about 220 MB,
   needs 2.5 GB in `/home` for a moment, and is deleted afterwards.
 - The drivers and a copy of this script are in `/home/.ayaneo-2s`, which only root can change. Small services in `/etc/systemd/system` load the
   drivers, set the watts, run the fan, watch the charge limit and keep the display detection quiet. Only the one that rebuilds the drivers after an update goes online.
@@ -156,36 +173,36 @@ television that is switched on. If a screen stays dark anyway, let the device sl
 
 ## What was tested
 
-One AYANEO 2S, SteamOS 3.9.10, kernel 7.2.15, BIOS 2.15, screen `MLI0105`, sound chip `1f66:0103`. Does it run on yours, or not? Send the
-[report](#something-does-not-work), it names these parts. There are 2S devices with other screens.
+One SuiPlay0X1 that its owner flashed with the BIOS of the AYANEO 2S, SteamOS 3.9.10, kernel 7.2.15, BIOS 2.15, screen `MLI0105`, sound chip `1f66:0103`.
+Linux sees an AYANEO 2S. The differences found so far are the motion sensor and the extra buttons. Nothing here has run on a device sold as a 2S yet. Does it run on yours, or not?
+Send the [report](#something-does-not-work), it names these parts. There are 2S devices with other screens.
 
 | | On the device | Not tested on the device |
 |---|---|---|
-| Whole script | Version 1 ran several times | Version 2: first installation, update from version 1, SteamOS update, going back |
-| `controller` | In use. The extra buttons have not been checked one by one | |
-| `tdp` | The same command sent by HHD, 25 values from 4 to 30 W. Version 2 builds it byte for byte the same | The new service on the real chip |
+| Whole script | Update from version 1 to version 2, all ten modules | First installation on a fresh device, SteamOS update, going back, the windows of the double-tap start (looked at, not used) |
+| Start guard | Its commands, without a restart | A real crash |
+| `controller` | In use | The four extra buttons. Those of the SuiPlay0X1 send other keys. The table for them is from Handheld Daemon |
+| `tdp` | The new service: at a limit of 8 W the chip took 9 W under full load. Before that 25 values from 4 to 30 W with the same command, sent by HHD | |
 | `vibration` | In use, strength chosen by hand | |
-| `fan` | The curve, measured. The new service with real temperatures: gives way after a crash and a hang | The new service on the real fan |
+| `fan` | The curve, measured. The new service runs the fan, and in a trial with a fake fan it gave way after a crash and a hang | |
 | `charge` | The driver runs | Pausing the real battery. [Another owner](https://github.com/ublue-os/bazzite/issues/5506) showed that it works |
-| `leds` | The driver runs, setting kept after a restart | Nobody has watched the lights during sleep |
+| `leds` | The driver runs, setting kept after a restart | Nobody has watched the lights during sleep or after plugging |
 | `standby` | Seven sleeps of up to 16 hours, in games too, all with the version before the last change | An external screen. The last change has searched for a screen several times with none connected, but not slept yet |
-| `sensor` | The dead sensor of this device is recognised and switched off | A working one |
+| `sensor` | The driver for the SuiPlay0X1 builds for this kernel | Values from a real sensor, of either device, and the directions in a game |
 | `display` | The script loads, the rates add up | Whether 48 Hz flickers |
 | `headphones` | The mix-up is visible in the sound driver. [Nobara](https://github.com/Nobara-Project/rpm-sources/blob/HEAD/baseos/kernel/mainline/6.16/ayaneo-headset-fix.patch) corrects the same chip | The correction. Nobody has listened yet |
-| Drivers | Built on the device, identical to the ones in use | Loading them from `/home` |
+| Drivers | Built on the device and loaded from `/home` | |
 
-`tests/run.sh` runs the installer against a simulated device with more than 250 checks, for example failed builds, downloads that break off, an
+`tests/run.sh` runs the installer against a simulated device with more than 300 checks, for example failed builds, downloads that break off, an
 interrupted installation, a chip that ignores the limit and a controller that does not come back.
 
 **What a Steam Deck does and this device does not:**
 
 - Real HD haptics. The motor is only reachable as an Xbox-style rumble motor.
 - Downloads while the screen is off. Steam does not offer them here: its log says that the device does not support them.
-- Motion control may have swapped axes, because InputPlumber got [corrections](https://github.com/ShadowBlip/InputPlumber/commit/8a47f617cbddba8b0f88048b8a51b5f827a073cc) after
-  the version in SteamOS 3.9. Until SteamOS ships a newer one, you can swap them in Steam's controller layout.
 
-Some 2S devices have a fingerprint reader, which has no Linux driver. Other models, even close relatives such as the AIR 1S or the SuiPlay0X1,
-are refused.
+Some 2S devices have a fingerprint reader, which has no Linux driver. Other models, even close relatives such as the AIR 1S, are refused. So is a
+SuiPlay0X1 with its own BIOS, because nobody has tried that.
 
 [docs/findings.md](docs/findings.md) has the measurements, the dead ends and the open questions.
 
@@ -206,6 +223,9 @@ are refused.
 [Handheld Daemon](https://github.com/hhd-dev/hhd) (LGPL-2.1) worked out how this chip takes its power limits. `src/tdp.py` sends the same command.
 [InputPlumber](https://github.com/ShadowBlip/InputPlumber) runs the controller.
 [ayaneo-platform](https://github.com/ShadowBlip/ayaneo-platform) (GPL-2.0-or-later) drives the lights.
+[TiPSilva/ayaneo-leds](https://github.com/TiPSilva/ayaneo-leds) found out that the firmware repaints them when the charger changes.
+`src/drivers/ayaneo-bmi323.c` is derived from Linux' driver for the BMI323 by Jagath Jog J (GPL-2.0).
+[rare-os](https://github.com/rare-market/rare-os) showed that the SuiPlay0X1 has this sensor.
 The charge correction is by Antheas Kapenekakis, reported by Tiago Silva (GPL-2.0-or-later, `src/ayaneo-ec-2s.patch`).
 Similar projects for sister devices:
 [AIR 1S](https://github.com/jc-tanedo/ayaneo-air1s-steamos-fixes),

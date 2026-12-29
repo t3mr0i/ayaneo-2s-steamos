@@ -77,6 +77,11 @@ after 4.9 s, and the service comes back by itself.
 finishes the work at the next start or the next run. Tried on the device in a folder of its own: an empty driver file was built again, and a second
 attempt took the 220 MB from what was already loaded.
 
+**If a start goes wrong.** SteamOS sets `kernel.panic=-1` and `panic_on_oops=1`, so it restarts at once after a kernel crash. The drivers load again at every start,
+and both system images share them, so going back to the previous SteamOS would not help. A driver that crashes would restart the device for ever. `src/start-guard.sh` notes
+every start before anything else of this package runs, and takes the note back when the start was good. Simulated ten times in a row with a driver that crashes at every start: without the guard
+ten crashes, with it the second start works and the package gives up after the third.
+
 ## What saves power, and what does not
 
 On battery, 29 December, chip power from `power1_average`:
@@ -141,6 +146,11 @@ udev opens it to the user for 170 ms. That was enough for Steam. The rule now us
 `udevadm test` on the device: it hits `event5` and `js0` of the built-in pad and none of the other 16 input devices.
 In the three sleeps since then, the pad stayed closed and Steam did not open it.
 
+**Extra buttons.** The 2S sends LC, RC and the two system buttons as key combinations with F15 to F18 and D. A SuiPlay0X1 with the same firmware sends F21 to F24, according to
+[Handheld Daemon's table](https://github.com/hhd-dev/hhd/blob/master/src/hhd/device/generic/const.py), and InputPlumber's profile for the 2S does not let those through. `controller` makes a copy of
+the profile and its button table with these four keys and the second motion sensor added: LC is L4, RC is R4, the Sui button is the Steam button and the one with the lines opens the quick menu.
+The copy is made from the installed version. If InputPlumber's profile changes, `--check` says so, and if the additions no longer fit, the original stays in charge. Nobody has pressed the buttons yet.
+
 Games may still talk about an Xbox 360 controller. That one comes from Steam itself: Steam Input shows most games a virtual
 "Microsoft X-Box 360 pad".
 
@@ -200,6 +210,9 @@ Without a driver the firmware lets the rings breathe white during sleep. `ayaneo
 mode `off`. A udev rule sets it at every start. Unloading the driver by hand can crash the kernel, so removal waits for a
 restart. On the SLIDE the same driver delays sleep by 15 to 30 seconds because of its charging thread. On the 2S that thread
 does not run.
+
+When a charger comes or goes, the firmware paints the rings in its own color, says [TiPSilva](https://github.com/TiPSilva/ayaneo-leds), who has a 2S with BIOS 2.15 and Linux 7.2 and
+sets the color again two seconds later. `ayaneo-lights.service` does the same by writing the brightness once more, which makes the driver send everything again.
 
 ## Fan
 
@@ -340,18 +353,33 @@ for its jobs there too.
 
 ## Motion sensor
 
-The firmware calls it BMI0160. The driver `bmi160_i2c` reads chip id 0 and then only zeros. The driver for the BMI260,
-which some firmwares announce under that name, also reads 0, even when it goes first. The sensor or its connection is probably
-broken on this device.
+**Which one it is.** The firmware of the 2S calls it BMI0160. In a 2S that is a BMI260. The tested device is a SuiPlay0X1 with the firmware of the 2S, and there
+both of SteamOS' drivers for that name read chip id 0 and then only zeros. Until 29 December this page called the sensor broken. That was wrong:
 
-On a 2S with a working sensor the order matters. InputPlumber's profile looks for a BMI260, but both drivers claim the name, and the one for
-the BMI160 only logs a warning if it finds another chip. Then all values stay 0. So `sensor` first tries the driver for the BMI260 alone and
-switches the sensor off only if that one gets nothing either. That part has only been simulated.
+- The SuiPlay0X1's own firmware 2.19 announces the sensor as `BOSC0200`. Linux' driver for the BMI323 has that name in its list. The 2S firmware 2.15 and 2.19 announce `BMI0160`.
+- A BMI323 puts two empty bytes in front of every answer on this bus. Drivers that do not expect them take the empty bytes for the chip id and the values, so they
+  read 0 without any error.
 
-InputPlumber reads the sensor all the time, although it only gets zeros. Measured on the idle desktop, on battery: about 4800 interrupts
+`src/drivers/ayaneo-bmi323.c` connects the name `BMI0160` with the driver Linux already has for the chip. It asks for the chip id first and leaves every other chip alone.
+It is compiled for SteamOS' kernel and tested against a fake chip. A real sensor has not answered it yet.
+
+On a 2S the order matters. InputPlumber's profile looks for a BMI260, but both drivers claim the name, and the one for
+the BMI160 only logs a warning if it finds another chip. Then all values stay 0. So `sensor` first tries the driver for the BMI260 alone, then the one for the BMI323, and
+switches the sensor off only if neither gets anything.
+
+**Too small numbers.** A Steam Deck reports 16384 for 1 g and 16.4 for one degree a second. InputPlumber 0.78 writes m/s² and 12 times the degrees a second into the
+same fields, so gravity arrives as 10 and turns are a quarter too slow. Versions from 0.82 convert. Until SteamOS has one, `src/haptics.c` corrects the
+factor that InputPlumber asks libiio for. With a newer version nobody asks, so nothing is converted twice.
+
+**Directions.** The matrix in 0.78 for the 2S agrees with Handheld Daemon's table and with InputPlumber 0.86. Versions 0.82 to 0.84 had another one, which
+0.85 took back. So it stays as it is. Both firmwares give the sensor the same mounting matrix, but nobody has tilted a device yet. To check:
+lying flat with the screen up, `in_accel_z_raw` has to be negative. With the upper edge raised, `in_accel_x_raw` has to be negative.
+
+**What asking costs.** InputPlumber 0.78 asks for each of the six values 400 times a second. Measured with the wrong driver on the idle desktop, on battery: about 4800 interrupts
 a second from the sensor's I2C bus, all on processor 3, 9 % of one core for InputPlumber, 6.0 W for the whole device. Without
 both drivers the interrupts went to 0 and InputPlumber to 2.8 %. The idle desktop then drew 5.3 W (median of 40
-seconds) instead of 5.9 to 6.1 W the evening before. Not a strict comparison: the brightness was not written down the first time.
+seconds) instead of 5.9 to 6.1 W the evening before. Not a strict comparison: the brightness was not written down the first time. The new driver fetches all
+values in one transfer and keeps the answer for 4 ms, so it should need 250 transfers a second at most. Not measured yet.
 
 ## Memory errors
 

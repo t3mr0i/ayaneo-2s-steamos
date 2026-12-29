@@ -1,8 +1,9 @@
 #!/usr/bin/python3
-"""Checks src/haptics.c against a fake driver. Needs gcc on x86_64 Linux, no controller.   python3 tests/test_haptics.py"""
+"""Checks src/haptics.c against a fake driver and a fake libiio. Needs gcc on x86_64 Linux, no controller.   python3 tests/test_haptics.py"""
 import array
 import ctypes
 import fcntl
+import math
 import os
 import subprocess
 import sys
@@ -15,7 +16,9 @@ if "AYA_DIR" not in os.environ:
         so = d + "/haptics.so"
         subprocess.check_call(["gcc", "-O2", "-Wall", "-Werror", "-fPIC", "-shared", "-nostdlib", "-fno-builtin", f'-DCONF="{d}/level"',
                                "-o", so, HERE + "/../src/haptics.c", HERE + "/mock_syscall.c"])
-        sys.exit(subprocess.call([sys.executable, __file__], env={**os.environ, "AYA_DIR": d, "LD_PRELOAD": so}))
+        iio = d + "/libiio.so"
+        subprocess.check_call(["gcc", "-O2", "-Wall", "-Werror", "-fPIC", "-shared", "-o", iio, HERE + "/mock_iio.c"])
+        sys.exit(subprocess.call([sys.executable, __file__], env={**os.environ, "AYA_DIR": d, "LD_PRELOAD": f"{so} {iio}"}))
 
 
 class Effect(ctypes.Structure):  # struct ff_effect with the rumble variant
@@ -93,5 +96,27 @@ os.write(w, b"abc")
 n = array.array("i", [0])
 fcntl.ioctl(r, termios.FIONREAD, n)
 check("other ioctls work", dict(n=n[0]), n=3)
+
+# Motion: what lands in the report to Steam. InputPlumber 0.78 computes (raw + offset) * scale, takes acceleration as it is and
+# rotation as 12 times degrees a second, and cuts off the fraction. A Deck has 16384 per g and 32768 per 2000 degrees a second.
+lib.iio_channel_attr_read_double.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_double)]
+
+
+def factor(channel, name=b"scale"):
+    value = ctypes.c_double(-1)
+    return lib.iio_channel_attr_read_double(channel, name, value), value.value
+
+
+def report(raw, channel):
+    return int(raw * factor(channel)[1] * (180 / math.pi * 12 if channel == 4 else 1))
+
+
+check("1 g at a range of 8 g", dict(raw=round(report(4096, 3), -1)), raw=16380)
+check("upside down", dict(raw=round(report(-4096, 3), -1)), raw=-16380)
+check("360 degrees a second at a range of 2000", dict(raw=round(report(5898, 4) / 32768 * 2000)), raw=360)
+check("temperature stays", dict(zip(("r", "value"), factor(9))), r=0, value=0.5)
+check("the rate stays", dict(zip(("r", "value"), factor(3, b"sampling_frequency"))), r=0, value=200.0)
+check("a longer name stays", dict(zip(("r", "value"), factor(3, b"scale_available"))), r=0, value=200.0)
+check("errors reach the caller", dict(zip(("r", "value"), factor(5))), r=-22, value=-1.0)
 print("ALL OK" if not failed else f"{failed} FAILED")
 sys.exit(failed > 0)

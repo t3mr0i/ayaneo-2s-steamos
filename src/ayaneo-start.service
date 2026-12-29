@@ -1,0 +1,20 @@
+[Unit]
+Description=Start guard for the AYANEO 2S, starts without this package if the last start went wrong
+RequiresMountsFor=/home/.ayaneo-2s
+Before=inputplumber.service display-manager.service sddm.service
+
+[Service]
+Type=notify
+NotifyAccess=all
+ExecStart=/bin/bash /home/.ayaneo-2s/app/src/start-guard.sh
+RemainAfterExit=yes
+TimeoutStartSec=20
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/home/.ayaneo-2s/state /run
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

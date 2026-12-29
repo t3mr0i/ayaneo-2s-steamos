@@ -33,6 +33,8 @@ preflight() {
   [ -n "$U" ] && [ -n "$H" ] && [ -d "$H" ] || die "No normal user account found."
   find_hhd
 }
+# same SOURCE FILE: is it installed the way this version has it?
+same() { cmp -s "$HERE/src/$1" "$T$2"; }
 dbus_reload() { systemctl reload dbus-broker.service 2>/dev/null || systemctl reload dbus.service || die "D-Bus did not load the new rule"; }
 no_game() { ! pgrep -f 'reaper SteamLaunch' >/dev/null || die "A game is running. Please close it and start again."; }
 
@@ -97,7 +99,8 @@ protect_root() { [ "${RO_BEFORE:-}" = disabled ] || steamos-readonly enable >/de
 # --- SteamOS updates keep only listed files in /etc ------------------------------------------------------------------
 keep_list() {
   local f l=''
-  for f in /etc/udev/rules.d/90-ayaneo-led-standby.rules /etc/udev/rules.d/72-ayaneo-hide-pad.rules \
+  for f in /etc/udev/rules.d/90-ayaneo-led-standby.rules /etc/systemd/system/ayaneo-lights.service /etc/udev/rules.d/72-ayaneo-hide-pad.rules \
+    /etc/inputplumber/devices.d/49-ayaneo-2s-steamos.yaml /etc/inputplumber/capability_maps.d/ayaneo-2s-steamos.yaml \
     /etc/ayaneo-tdp/tdp.py /etc/systemd/system/ayaneo-tdp.service /etc/dbus-1/system.d/ayaneo-tdp.conf /etc/steamos-manager/remotes.d/ayaneo-tdp.toml \
     /etc/ayaneo-fan/fan.py /etc/ayaneo-fan/curve /etc/systemd/system/ayaneo-fan.service /etc/systemd/system/ayaneo-fan-sleep.service \
     /etc/ayaneo-haptics/haptics.so /etc/ayaneo-haptics/level /etc/ayaneo-haptics/source /etc/systemd/system/inputplumber.service.d/ayaneo-haptics.conf \
@@ -105,6 +108,7 @@ keep_list() {
     /etc/ayaneo-charge/charge-limit.py /etc/ayaneo-charge/limit /etc/systemd/system/ayaneo-charge-limit.service /etc/modprobe.d/ayaneo-ec.conf \
     /etc/dbus-1/system.d/ayaneo-charge.conf /etc/steamos-manager/remotes.d/ayaneo-charge.toml \
     /etc/ayaneo-headphones/headphones.sh /etc/systemd/system/ayaneo-headphones.service \
+    /etc/systemd/system/inputplumber.service.d/ayaneo-restart.conf /etc/systemd/system/ayaneo-start.service \
     /etc/systemd/system/ayaneo-drivers.service /etc/systemd/system/ayaneo-repair.service; do
     [ -e "$T$f" ] && l="$l$f"$'\n'
   done

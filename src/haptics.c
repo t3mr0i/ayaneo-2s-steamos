@@ -5,6 +5,7 @@
  *   A, B = upper limit of channel A (strong) and B (weak)   K = strength of short clicks, 0 = reshape nothing
  *   M = share of B that also goes to A                      G = overall gain of the driver
  * If the file is missing or broken, nothing is reshaped.
+ * Second job: motion control in the units of a Steam Deck, see the end of this file.
  * Written without libc headers because SteamOS does not ship them. x86_64 only. */
 #ifndef PHYS
 #define PHYS "usb-0000:c4:00.3-4/input0"
@@ -76,5 +77,25 @@ int ioctl(int fd, unsigned long req, void *arg) {
     }
     int r = (int)syscall(16L, (long)fd, req, &e);
     orig->id = e.id;
+    return r;
+}
+
+/* Motion. A Steam Deck reports acceleration as 16384 per g and rotation as 32768 per 2000 degrees a second. InputPlumber before
+ * 0.82 writes m/s2 and 12 times the degrees a second into the same fields. So gravity arrives as 10 instead of 16384, and turning
+ * comes out a quarter too slow. It asks libiio once at the start for the factor of each axis, and here the answer gets the right
+ * unit. Version 0.82 converts by itself and no longer uses libiio, so nothing calls this any more. */
+enum { ACCEL = 3, ROTATION = 4 };   /* enum iio_chan_type */
+extern void *dlsym(void *, const char *);
+int iio_channel_attr_read_double(const void *channel, const char *name, double *value) {
+    int (*next)(const void *, const char *, double *) = dlsym((void *)-1L, "iio_channel_attr_read_double");
+    int (*type)(const void *) = dlsym((void *)-1L, "iio_channel_get_type"), r;
+    if (!next) return -38;   /* ENOSYS */
+    r = next(channel, name, value);
+    if (r < 0 || !type || !name) return r;
+    for (int i = 0; i < 6; i++) if (name[i] != "scale"[i]) return r;
+    switch (type(channel)) {
+        case ACCEL: *value *= 16384 / 9.80665; break;
+        case ROTATION: *value *= 32768 / (2000 * 12.0); break;
+    }
     return r;
 }

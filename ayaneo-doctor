@@ -95,15 +95,31 @@ def package():
         say(GOOD, "Package", f"version {there}")
 
 
+def paused():
+    """start-guard.sh leaves everything out after a start that went wrong. Then most other checks would only confuse."""
+    if not os.path.exists(ROOT + "/run/ayaneo-2s.paused"):
+        return False
+    driver = read("/home/.ayaneo-2s/state/suspect")
+    if read("/home/.ayaneo-2s/state/starts").endswith("1 1"):
+        text, help = "left out, because the device went down shortly after starting, twice", "It stays out until the next SteamOS kernel. Please report this. To try again: " + AGAIN
+    else:
+        text, help = "left out of this start, because the last one broke off", "Leave the device on for two minutes, then restart it. If the battery was empty, that was all"
+    say(BAD, "Package", text + (f" while loading {driver}" if driver else ""), help)
+    return True
+
+
 def modules():
     have = installed()
     if not have:
         say(BAD, "Package", "not installed, or installed by version 1", AGAIN)
     lines = [line.split(None, 1) for line in run("bash", HERE + "/install.sh", "--check", seconds=40).splitlines()]
+    good, old = [], []
     for name, rest in (line for line in lines if len(line) == 2):
         state, about = rest[:14].strip(), rest[14:].strip()  # the columns of install.sh --check
         if state == "installed" or state == "not needed":
-            say(GOOD, f"Module {name}", state)
+            good.append(name)
+        elif state == "outdated":
+            old.append(name)
         elif state == "cannot run":
             say(BAD if name in have else NOTE, f"Module {name}", about, AGAIN if name in have else "")
         elif state == "needs restart":
@@ -111,10 +127,14 @@ def modules():
         elif state == "driver missing":
             say(BAD, f"Module {name}", "its driver is not loaded", "After a SteamOS update the driver is built again as soon as there is an internet connection. "
                 "Wait three minutes, then look again. If it stays: " + AGAIN)
-        elif name in have or state == "outdated":
+        elif name in have:
             say(BAD, f"Module {name}", state, AGAIN)
         else:
             say(NOTE, f"Module {name}", state)
+    if old:
+        say(BAD, "Modules", "from an older version of this package: " + ", ".join(old), AGAIN)
+    if good:
+        say(GOOD, "Modules", "in order: " + ", ".join(good))
 
 
 def services():
@@ -200,14 +220,20 @@ def headphones():
 
 
 def motion():
-    if "blacklist bmi270_i2c" in read("/etc/modprobe.d/ayaneo-silent-sensor.conf"):
-        say(NOTE, "Motion sensor", "gave no values with either driver, so motion control does not work", "Nothing software can repair. If the device is under warranty, that is a reason to use it")
-    elif found := glob.glob(ROOT + "/sys/bus/i2c/devices/i2c-BMI0160:00/iio:device*/in_accel_z_raw"):
-        folder = os.path.dirname(found[0])[len(ROOT):]
-        works = any(number(f"{folder}/in_accel_{axis}_raw", 0) for axis in "xyz")
-        say(GOOD if works else BAD, "Motion sensor", "delivers values" if works else "answers only zeros", "" if works else AGAIN)
-    else:
+    note = read("/etc/modprobe.d/ayaneo-silent-sensor.conf")
+    found = glob.glob(ROOT + "/sys/bus/i2c/devices/i2c-BMI0160:00/iio:device*/in_accel_z_raw")
+    if "none of the known drivers" in note:
+        say(NOTE, "Motion sensor", "answers none of the known drivers, so there is no motion control", "Please open an issue with the report from ./ayaneo-doctor --report. It may be a model this package does not know yet")
+    elif not found:
         say(NOTE, "Motion sensor", "no driver runs it", AGAIN)
+    else:
+        folder = os.path.dirname(found[0])[len(ROOT):]
+        if not any(number(f"{folder}/in_accel_{axis}_raw", 0) for axis in "xyz"):
+            say(BAD, "Motion sensor", "answers only zeros", AGAIN)
+        elif "Gyro" not in run("busctl", "--system", "get-property", "org.shadowblip.InputPlumber", "/org/shadowblip/InputPlumber/CompositeDevice0", "org.shadowblip.Input.CompositeDevice", "Capabilities"):
+            say(BAD, "Motion sensor", "delivers values, but Steam does not get them", "sudo systemctl restart inputplumber. If that does not help: " + AGAIN)
+        else:
+            say(GOOD, "Motion sensor", f"{read(folder + '/name') or 'the sensor'} delivers values, and Steam gets them")
 
 
 def battery():
@@ -335,7 +361,7 @@ def main():
     if not device():
         print(show(sys.stdout.isatty()))
         sys.exit(1)
-    for check in (package, modules, services, owners, power, fan, controller, headphones, motion, battery, sleep, health):
+    for check in (package, controller, battery, sleep, health) if paused() else (package, modules, services, owners, power, fan, controller, headphones, motion, battery, sleep, health):
         try:
             check()
         except Exception as e:  # one broken check must not hide the others

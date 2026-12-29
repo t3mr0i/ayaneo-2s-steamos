@@ -1,6 +1,8 @@
 [Unit]
 Description=Stop false display events from piling up on the AYANEO 2S
-After=sys-kernel-debug.mount
+After=sys-kernel-debug.mount ayaneo-start.service
+# Left out if the last start went wrong, see start-guard.sh
+ConditionPathExists=!/run/ayaneo-2s.paused
 
 [Service]
 ExecStart=/bin/bash /etc/ayaneo-standby/guard.sh watch

@@ -1,5 +1,8 @@
 [Unit]
 Description=Battery charge limit for the AYANEO 2S
+After=ayaneo-start.service
+# Left out if the last start went wrong, see start-guard.sh
+ConditionPathExists=!/run/ayaneo-2s.paused
 StartLimitIntervalSec=0
 
 [Service]

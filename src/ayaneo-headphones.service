@@ -1,6 +1,9 @@
 [Unit]
 Description=Headphone jack of the AYANEO 2S
+After=ayaneo-start.service
 Before=display-manager.service sddm.service
+# Left out if the last start went wrong, see start-guard.sh
+ConditionPathExists=!/run/ayaneo-2s.paused
 
 [Service]
 Type=oneshot

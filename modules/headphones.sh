@@ -5,7 +5,7 @@ headphones_now() { bash "$HERE/src/headphones.sh" --state; }
 headphones_check() { [ "$(headphones_now)" != none ] || die "this 2S has another sound chip than the tested one"; }
 headphones_state() {
   if [ ! -e "$T/etc/ayaneo-headphones/headphones.sh" ]; then if [ "$(headphones_now)" = fixed ]; then echo "not needed"; else echo "not installed"; fi
-  elif ! cmp -s "$HERE/src/headphones.sh" "$T/etc/ayaneo-headphones/headphones.sh"; then echo outdated
+  elif ! same headphones.sh /etc/ayaneo-headphones/headphones.sh || ! same ayaneo-headphones.service /etc/systemd/system/ayaneo-headphones.service; then echo outdated
   elif [ "$(headphones_now)" = fixed ]; then echo installed; else echo "needs restart"; fi
 }
 headphones_install() {

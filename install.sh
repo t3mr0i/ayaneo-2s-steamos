@@ -8,14 +8,15 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 MODULES="controller tdp vibration fan charge leds standby sensor display headphones"
-MODE=install PICK='' STRENGTH='' ARGS=("$@")
+MODE=install PICK='' STRENGTH='' QUIET='' ARGS=("$@")
 
-usage() { sed -n '2,7s/^# \{0,1\}//p' "$0"; echo "Modules: $MODULES"; echo "Option:  --vibration-strength 0-100   0 is off, default 7 (asks if you run it in a terminal)"; }
+usage() { sed -n '2,7s/^# \{0,1\}//p' "$0"; echo "Modules: $MODULES"; echo "Options: --vibration-strength 0-100   0 is off, default 7 (asks if you run it in a terminal)"; echo "         --no-questions               does not ask"; }
 while [ $# -gt 0 ]; do
   case $1 in
     --check) MODE=check ;;
     --uninstall) MODE=remove ;;
     --repair) MODE=repair ;;   # used by ayaneo-repair.service after a SteamOS update
+    --no-questions) QUIET=1 ;;   # keeps the vibration strength instead of asking for it
     --vibration-strength) STRENGTH=${2:-}; shift; [[ $STRENGTH =~ ^([0-9]|[1-9][0-9]|100)$ ]] || { usage; exit 2; } ;;
     -h | --help) usage; exit 0 ;;
     slider) PICK="$PICK tdp" ;;   # one module since version 2
@@ -81,10 +82,15 @@ store_copy() {
   chmod -R u=rwX,go=rX "$a.new"
   rm -rf "$T/home/.ayaneo-2s/app"; mv "$a.new" "$a"
 }
+start_guard() { # see src/start-guard.sh. A break it has ordered ends here, because you are at the keyboard now
+  rm -f "$T/home/.ayaneo-2s/state/starts" "$T/home/.ayaneo-2s/state/loading" "$T/home/.ayaneo-2s/state/suspect" "$T/run/ayaneo-2s.paused" "$T/run/ayaneo-2s.no-haptics"
+  put /etc/systemd/system/ayaneo-start.service <"$HERE/src/ayaneo-start.service"
+  { systemctl daemon-reload && systemctl enable ayaneo-start.service; } || die "could not enable the start guard, nothing else was changed"
+}
 clear_all() { # nothing is installed any more
   build_done
-  systemctl disable ayaneo-drivers.service 2>/dev/null
-  rm -f "$T/etc/systemd/system/ayaneo-drivers.service" "$T/etc/systemd/system/ayaneo-repair.service" "$T/etc/modprobe.d/ayaneo-ec.conf"
+  systemctl disable ayaneo-drivers.service ayaneo-start.service 2>/dev/null
+  rm -f "$T/etc/systemd/system/ayaneo-start.service" "$T/run/ayaneo-2s.paused" "$T/run/ayaneo-2s.no-haptics" "$T/etc/systemd/system/ayaneo-drivers.service" "$T/etc/systemd/system/ayaneo-repair.service" "$T/etc/modprobe.d/ayaneo-ec.conf"
   rm -rf "$T/home/.ayaneo-2s/app" "$T/home/.ayaneo-2s/drivers" "$T/home/.ayaneo-2s/state"
   rm -f "$T/home/.ayaneo-2s/modules" "$T/home/.ayaneo-2s/wanted"; rmdir "$T/home/.ayaneo-2s" 2>/dev/null
 }
@@ -95,7 +101,7 @@ ORDER=$MODULES
 if [ "$MODE" = remove ] && [ -s "$ST/hhd-before" ] && listed fan && [[ " $PICK " = *" tdp "* && " $PICK " != *" fan "* ]]; then
   PICK="$PICK fan"; info "Handheld Daemon takes over again and controls the fan as well, so the fan curve goes too"
 fi
-[ "$MODE" != install ] || store_copy
+[ "$MODE" != install ] || { store_copy; start_guard; }
 SUMMARY='' BAD=0 LATER=''
 for m in $ORDER; do
   case " $PICK " in *" $m "*) ;; *) continue ;; esac
