@@ -71,7 +71,7 @@ The short peak stays, because it takes the edge off sudden load. Not measured ye
 
 **Where the battery goes in a game.** One game on 29 December, chip and whole device: 30.6 and 47.4 W at 30 W, 13.0 and 22.3 W at 11 W,
 9.0 and 16.2 W at 9 W (only 16 seconds, the graphics chip stood at its lowest clock). So with a low limit 7 to 9 W go to the
-screen, memory, SSD, wireless, fan and losses, and at 30 W about 17 W, because the memory works harder and the losses grow with the current.
+screen, memory, SSD, wireless, fan and losses, and at 30 W about 17 W, probably because the memory works harder and the losses grow with the current.
 
 **Building the drivers.** `pacman --root` fills a folder with compiler and headers, `bwrap` builds in it without network. On the device: 28 seconds
 to load and unpack, one second per driver. The results have the same `srcversion` as the drivers built by DKMS. The headers for a kernel that is
