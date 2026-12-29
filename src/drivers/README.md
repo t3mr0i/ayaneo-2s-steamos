@@ -12,4 +12,4 @@ Unchanged copies, both GPL-2.0-or-later:
 `../ayaneo-ec-2s.patch` adds the charge limit for the 2S to the second one while it is built. The driver `acpi_call` comes as source from Valve's own package.
 
 `ayaneo-bmi323.c` (GPL-2.0) belongs to this project. It is derived from [Linux 7.2.15](https://github.com/gregkh/linux/blob/v7.2.15/drivers/iio/imu/bmi323/bmi323_i2c.c), Copyright (C) 2023 Jagath Jog J.
-What it changes: it answers to the name the 2S' firmware uses, asks the chip who it is before it writes anything, and fetches all values at once. `tests/test_sensor.py` checks it.
+What it changes: it answers to the name the 2S' firmware uses, asks the chip who it is before it writes anything, fetches all values at once, and bridges a disturbed bus. `tests/test_sensor.py` checks it.
