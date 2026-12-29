@@ -47,6 +47,9 @@ not ship BIOS files.
 
 **If you use Handheld Daemon:** the script switches it off and its menu disappears. Removing the package brings it back.
 
+**If you once ran a community script like `Setup_Ayaneo2S`:** do not run it again. It hands the controller back to Handheld Daemon, and this package loses it.
+You do not have to undo it first. Its counterpart `Remove_Ayaneo2S` does this package no harm, but it deletes Decky with all plugins.
+
 ## Install
 
 1. Close your game and switch to desktop mode: Steam button, *Power*, *Switch to Desktop*.

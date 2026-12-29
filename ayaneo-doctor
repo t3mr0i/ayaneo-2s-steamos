@@ -177,6 +177,10 @@ def owners():
     for name in ("PowerTools", "SimpleDeckyTDP"):
         if os.path.isdir(f"{plugins}/{name}"):
             say(NOTE, f"Decky plugin {name}", "can also change watts and clocks", "Use only Steam's own slider for watts")
+    # The removal script of an older community setup deletes Decky's folder and leaves the service, which root starts from your home folder
+    loader = re.search(r"^ExecStart=(/\S+)/", read("/etc/systemd/system/plugin_loader.service"), re.M)
+    if loader and not os.path.isdir(ROOT + loader[1]):
+        say(NOTE, "Decky", "was deleted, but its service still tries to start every time", "Install Decky again, or: sudo systemctl disable --now plugin_loader && sudo rm /etc/systemd/system/plugin_loader.service")
 
 
 def power():

@@ -108,6 +108,8 @@ LAST="doctor finds"; echo 2 >"$R/sys/class/hwmon/hwmon5/pwm1_enable"; doctor; ok
 sed -i.x '/^ayaneo-tdp.service$/d' "$S/active"; doctor; ok "a dead power service" says "power limit does not run"; echo ayaneo-tdp.service >>"$S/active"
 mv "$R/sys/class/hidraw/hidraw8/device/uevent" "$S/uevent"; doctor; ok "a missing controller" says "Steam sees no Steam Deck controller"; mv "$S/uevent" "$R/sys/class/hidraw/hidraw8/device/uevent"
 printf 'amdgpu: GPU reset begin!\nnvme: I/O error\n' >"$S/journal"; doctor; ok "a hung graphics chip" says "graphics chip hung (1 messages)"
+L=$R/etc/systemd/system/plugin_loader.service; printf 'ExecStart=/home/homebrew/services/PluginLoader\n' >"$L"; doctor; ok "a service that Decky left behind" says "^note *Decky: was deleted"
+mkdir -p "$R/home/homebrew/services"; doctor; ok "but not a Decky that is there" no says "Decky: was deleted"; rm -r "$R/home/homebrew" "$L"
 LAST="report for an issue"; printf 'host aa:bb:cc:dd:ee:ff at 192.168.1.20 in /home/someone/x, id 12345678-1234-1234-1234-123456789abc\n' >"$S/journal"; doctor --report; F=$R/home/ayaneo-report.txt; ok "writes a file" test -s "$F"
 ok "without addresses, names and ids" no grep -qE 'aa:bb|192\.168|someone|12345678-' "$F"; ok "with the state of the modules" grep -q "Modules: in order: .*tdp" "$F"; rm "$F" "$S/journal"
 echo 80 >"$R/etc/ayaneo-charge/limit"; echo "40:25 60:40 70:60 90:100" >"$R/etc/ayaneo-fan/curve"; F1=$(ours); : >"$S/calls"

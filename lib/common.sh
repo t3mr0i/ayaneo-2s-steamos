@@ -77,7 +77,7 @@ hhd_back() {
   [ -s "$ST/hhd-before" ] || return 0
   s=$(cat "$ST/hhd-before")
   if systemctl enable --now "$s"; then wait_for 30 hhd_answers; info "Handheld Daemon runs again"
-  else info "Handheld Daemon is no longer there, a SteamOS update removed it"; fi
+  else info "Handheld Daemon is no longer there"; fi
   rm -f "$ST/hhd-before"
 }
 
