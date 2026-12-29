@@ -51,7 +51,7 @@ Window {
     readonly property string closing: { const m = s.more.find(m => m[1] === "close"); return m ? m[0] : "Close" }
     readonly property var hints: s.ask ? [["B", "Cancel"]] : page ? [["B", "Back"]] : home ? inside ? [[here === "color" ? "dpad" : "sides", "Choose"], ["A", unsaved ? "Save" : "Done"], ...(unsaved ? [["B", "Back"]] : [])]
             : [...(s.working ? [] : [["A", dial ? "Change" : "Open"]]), ["B", "Close"]]
-        : s.working || s.ready && s.button || s.kind === "unfit" ? [] : [["B", closing]]
+        : s.working || s.kind === "unfit" ? [] : [[s.ready && s.button ? "" : "B", closing]]   // B opens the settings there, a finger can still close
     readonly property string status: s.ask || page ? "" : home ? s.working ? "One moment. This takes a few seconds." : unsaved ? "Not saved yet. Saving asks for your password." : s.bios || (s.kind === "looking" ? "Looking at the device…" : s.button ? s.title : plain(s.text))
         : s.kind === "running" ? s.line.charAt(0).toUpperCase() + s.line.slice(1) : s.note
     readonly property bool warned: !s.ask && !page && (home ? s.bios !== "" && status === s.bios : s.warn)
@@ -233,6 +233,7 @@ Window {
     minimumHeight: 500
     visible: true
     visibility: Window.Maximized
+    flags: Qt.Window | Qt.FramelessWindowHint   // not full screen, or Steam's keyboard opens behind it
     color: night
 
     onSChanged: Qt.callLater(settle)
@@ -1310,9 +1311,9 @@ Window {
                     readonly property var is: win.hints[index] || ["", ""]
                     width: what.x + what.width
                     height: 72
-                    Disc { id: which; anchors.verticalCenter: parent.verticalCenter; sign: hint.is[0]; opacity: push.pressed ? 0.7 : 1 }
-                    Words { id: what; x: which.width + 12; anchors.verticalCenter: parent.verticalCenter; size: 25; color: "#d8ffffff"; text: hint.is[1] }
-                    MouseArea { id: push; anchors.fill: parent; anchors.leftMargin: -14; anchors.rightMargin: -14; enabled: hint.is[0].length === 1; onClicked: hint.is[0] === "B" ? win.back() : win.homeKey(Qt.Key_Return, false) }
+                    Disc { id: which; visible: sign !== ""; anchors.verticalCenter: parent.verticalCenter; sign: hint.is[0]; opacity: push.pressed ? 0.7 : 1 }
+                    Words { id: what; x: which.visible ? which.width + 12 : 0; opacity: push.pressed ? 0.7 : 1; anchors.verticalCenter: parent.verticalCenter; size: 25; color: "#d8ffffff"; text: hint.is[1] }
+                    MouseArea { id: push; anchors.fill: parent; anchors.leftMargin: -14; anchors.rightMargin: -14; enabled: hint.is[0].length < 2; onClicked: !hint.is[0] ? Qt.quit() : hint.is[0] === "B" ? win.back() : win.homeKey(Qt.Key_Return, false) }
                 }
             }
         }

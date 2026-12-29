@@ -53,12 +53,12 @@ not ship BIOS files.
 2. Open this page there and tap **[Download ayaneo-2s.desktop](https://github.com/t3mr0i/ayaneo-2s-steamos/releases/latest/download/ayaneo-2s.desktop).** It is a small file that loads the rest from here.
 3. Open the *Downloads* folder and double-tap `ayaneo-2s.desktop`. In Firefox it is called `ayaneo-2s.desktop.download` and works the same.
 4. SteamOS asks what to do with the file: tap *Launch*, then *Continue*.
-5. The window opens. Tap *Set up* and enter your password. Steam button and X together open the keyboard. No password yet? Then you choose one here.
+5. The window opens. Tap *Set up* and type your password on the keyboard in the window. No password yet? Then choose one there.
 6. When the window says *Done*, tap *Switch off now* and switch the device on again.
 
 ![The first page of the window: the button Set up, and below it the ten parts](docs/setup.webp)
 
-The controller drops out for up to a minute in between. Touch keeps working. You can stop at any time and go on later.
+The controller drops out for up to a minute in between. Touch keeps working. You can stop at any time and continue later.
 
 From then on `AYANEO 2S` is in the start menu. It works with a finger or with the D-pad, *A* and *B*. There you choose how strong the vibration is, how loud the fan gets,
 the color of the joystick rings and how bright they show the battery while it charges. You feel, hear or see every change at once, without a password.
