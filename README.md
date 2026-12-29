@@ -194,7 +194,7 @@ Send the [report](#something-does-not-work), it names these parts. There are 2S 
 | `fan` | The curve, measured. The new service runs the fan, and in a trial with a fake fan it gave way after a crash and a hang | |
 | `charge` | The driver runs | Pausing the real battery. [Another owner](https://github.com/ublue-os/bazzite/issues/5506) showed that it works |
 | `leds` | The driver runs, setting kept after a restart | Nobody has watched the lights during sleep or after plugging |
-| `standby` | Seven sleeps of up to 16 hours, in games too, all with the version before the last change | An external screen. The last change has searched for a screen several times with none connected, but not slept yet |
+| `standby` | Seven sleeps of up to 16 hours, in games too, with the version before the last change. Once 13 seconds with version 2, everything worked afterwards | A long sleep with version 2, and an external screen |
 | `sensor` | The sensor of the SuiPlay0X1 delivers values, and Steam gets 1 g as 16064, where a Steam Deck has 16384. Held for playing and tilted to every side, the directions are right | A game, and the sensor of a real 2S |
 | `display` | The script loads, the rates add up | Whether 48 Hz flickers |
 | `headphones` | The mix-up is visible in the sound driver. [Nobara](https://github.com/Nobara-Project/rpm-sources/blob/HEAD/baseos/kernel/mainline/6.16/ayaneo-headset-fix.patch) corrects the same chip. After a restart, headphones and speakers have separate volumes | Nobody has listened yet |

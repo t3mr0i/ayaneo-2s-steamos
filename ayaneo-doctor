@@ -262,7 +262,7 @@ def battery():
 
 def sleep():
     good, failed = number("/sys/power/suspend_stats/success", 0), number("/sys/power/suspend_stats/fail", 0)
-    text = f"{good} times since the start" + (f", {failed} more attempts were broken off" if failed else "")
+    text = ("once" if good == 1 else f"{good} times") + " since the start" + (f", {failed} more attempts were broken off" if failed else "")
     deep = number("/sys/power/suspend_stats/last_hw_sleep", 0) / 1e6
     if good and deep < 5:
         say(NOTE, "Sleep", text + ". Last time the chip did not reach deep sleep", "Normal if you woke it at once. Otherwise please report this")
