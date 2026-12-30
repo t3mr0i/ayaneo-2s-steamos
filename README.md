@@ -1,7 +1,11 @@
 # AYANEO 2S and SuiPlay0X1 on SteamOS
 
-Makes a SuiPlay0X1 with the BIOS of the AYANEO 2S work like a Steam Deck under SteamOS 3.9. It is made for the AYANEO 2S as well. The hardware is nearly the same,
-but nobody has tried it there yet. You get a watt slider in Steam, a controller that Steam takes for a Steam Deck's, a quieter fan, motion control and a device that falls asleep at once.
+Makes an AYANEO 2S work like a Steam Deck under SteamOS 3.9. You get a watt slider in Steam, a controller that Steam takes for a Steam Deck's, a quieter fan, motion control
+and a device that falls asleep at once.
+
+**You have a SuiPlay0X1? You can use it just the same.** It is nearly the same device in another shell, and you can mod it into a 2S by flashing the BIOS of the 2S.
+[This guide](https://www.reddit.com/r/ayaneo/comments/1vd9kgu/how_i_turned_my_suiplay0x1_into_an_ayaneo_2s/) shows how. All of this was built and tested on a SuiPlay0X1 modded that way,
+so it has the right driver for its motion sensor, and its Sui button is the Steam button. A device sold as a 2S has not run it yet.
 
 **[Download ayaneo-2s.desktop](https://github.com/t3mr0i/ayaneo-2s-steamos/releases/latest/download/ayaneo-2s.desktop),** open it on the device and tap *Set up*. That is the whole installation, [step by step here](#install).
 But first read [Before you start](#before-you-start), because the BIOS matters.
@@ -34,7 +38,7 @@ This is not an official AYANEO package.
 You need four things. The first two are about the BIOS, and **flashing a BIOS can brick the device.** This project does not flash anything and does
 not ship BIOS files.
 
-1. **SuiPlay0X1 only: turn it into a 2S.** With its own BIOS the script refuses to run. The device this was built on has the BIOS and the embedded controller (EC) firmware of the 2S.
+1. **SuiPlay0X1 only: mod it into a 2S.** With its own BIOS the script refuses to run. The device this was built on has the BIOS and the embedded controller (EC) firmware of the 2S.
    *[How I turned my SuiPlay0X1 into an AYANEO 2S](https://www.reddit.com/r/ayaneo/comments/1vd9kgu/how_i_turned_my_suiplay0x1_into_an_ayaneo_2s/)* on Reddit describes it. That guide is somebody else's work,
    and everything here builds on it. If you have a 2S, skip this step.
 2. **BIOS 2.15, not 2.16.** With 2.16 the battery drains while the device sleeps, and no driver can fix that. [Sleep](#sleep) explains why the lower number is the better one. Look which one you have,
