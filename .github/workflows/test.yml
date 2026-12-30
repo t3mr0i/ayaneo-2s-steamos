@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-24.04   # like SteamOS with GNU's coreutils. From 26.04 on Ubuntu has others, and rm left folders of the download test behind
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - run: shellcheck -x -S warning -e SC1090,SC1091,SC2034 install.sh lib/*.sh modules/*.sh src/*.sh tools/*.sh tests/run.sh tests/test_download.sh tests/mock

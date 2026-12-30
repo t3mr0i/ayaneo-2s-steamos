@@ -52,7 +52,7 @@ ok() { # ok NAME COMMAND...
 no() { ! "$@"; }
 none() { local f; for f; do [ ! -e "$f" ] || return 1; done; }
 refused() { none "$W/opened" && [ "$rc" -ne 0 ]; }
-new_home() { rm -rf "${W:?}/home""$W/offline"; mkdir -p "$W/home/Downloads"; cp ayaneo-2s.desktop "$W/home/Downloads/"; }
+new_home() { rm -rf "${W:?}/home" "$W/offline"; mkdir -p "$W/home/Downloads"; cp ayaneo-2s.desktop "$W/home/Downloads/"; }
 P=$W/home/ayaneo-2s-steamos; F=$W/home/Downloads/ayaneo-2s.desktop; M=$W/home/.local/share/applications/ayaneo-2s.desktop
 
 new_home; touch "$W/offline"; tap "$F"
