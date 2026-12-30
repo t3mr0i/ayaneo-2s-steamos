@@ -224,7 +224,7 @@ Send the [report](#something-does-not-work), it names these parts. There are 2S 
 
 | | On the device | Not tested on the device |
 |---|---|---|
-| Whole script | Update from version 1 to version 2 and to a newer version 2, all ten modules, then a full restart | First installation on a fresh device, SteamOS update, going back, the download and the window (looked at, not used for a real installation) |
+| Whole script | Update from version 1 to version 2 and to a newer version 2, all ten modules, then a full restart. The last update and the settings were made in the window | First installation on a fresh device, SteamOS update, going back, and the download |
 | Start guard | Recognises a good start | A real crash |
 | `controller` | In use. The four extra buttons of the SuiPlay0X1 arrive as L4, R4, Steam and quick menu | The extra buttons of a real 2S, which send other keys |
 | `tdp` | The new service: at a limit of 8 W the chip took 9 to 10 W under full load, also after a restart. Before that 25 values from 4 to 30 W with the same command, sent by HHD | |
