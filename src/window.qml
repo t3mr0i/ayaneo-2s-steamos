@@ -889,6 +889,7 @@ Window {
                         border { width: 5.7; color: win.night }
                     }
                     Words {
+                        id: heat
                         visible: spot.visible
                         x: Math.min(spot.x + 42, 680 - width)
                         y: spot.y + (x < spot.x + 42 ? 38 : 26)
@@ -896,7 +897,7 @@ Window {
                         weight: 700
                         text: visible ? chart.degrees + " °C, " + chart.speed(chart.curve, chart.degrees) + " %" : ""
                     }
-                    Words { y: 173; size: 23.8; weight: 500; color: "#b0ffffff"; text: "40 °C" }
+                    Words { visible: !heat.visible || heat.x > width + 24 || heat.y + heat.height < y; y: 173; size: 23.8; weight: 500; color: "#b0ffffff"; text: "40 °C" }   // makes room for the words of a cold device
                     Words { y: 173; anchors.right: parent.right; size: 23.8; weight: 500; color: "#b0ffffff"; text: "90 °C" }
                 }
 
