@@ -11,6 +11,7 @@
 - `sensor` tries the right driver first, so it no longer switches off a working sensor. It also brings a driver for the BMI323, the sensor of a SuiPlay0X1 with the
   BIOS of the 2S. Before, such a sensor was taken for a broken one. A disturbed transfer no longer ends motion control until the next restart,
   and neither does a sensor that is silent for up to a minute, so far only tested with a fake chip. A sensor that has worked before is never switched off.
+  And it no longer depends on luck at the start whether Steam gets it: a service for tablets sometimes blocked it at the wrong moment.
 - Motion control sends the numbers of a Steam Deck. InputPlumber 0.78 sent gravity as 10 instead of 16384, and turns a quarter too slow.
 - `controller` knows the four extra buttons of the SuiPlay0X1. If the controller service crashes, it comes back by itself.
 - `leds` shows the battery in the joystick rings while it charges, and keeps a color of your own for the rest of the time.

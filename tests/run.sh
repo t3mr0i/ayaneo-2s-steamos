@@ -99,6 +99,7 @@ ok "units name the user" eq "$(cat "$R"/etc/systemd/system/ayaneo-{tdp,fan}.serv
 ok "lights show the charge after plugging" grep -q 'KERNEL=="ACAD".*ayaneo-lights.service' "$R/etc/udev/rules.d/90-ayaneo-led-standby.rules"; ok "lights go dark" grep -q '\[off\]' "$R/sys/class/leds/ayaneo:rgb:joystick_rings/suspend_mode"
 ok "vibration strength 7" eq "$(cat "$R/etc/ayaneo-haptics/level")" "4 7 34 0 100"
 ok "built-in pad stays hidden after sleep" grep -qs 'TEST=="/sys/fs/cgroup/system.slice/inputplumber.service".*MODE:="0000"' "$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"
+ok "nobody else takes the motion sensor" grep -q 'KERNELS=="i2c-BMI0160:00", ENV{IIO_SENSOR_PROXY_TYPE}=""' "$R/etc/udev/rules.d/81-ayaneo-motion-sensor.rules"
 ok "refresh rates for Steam" grep -q ayaneo_2s_wuxga "$R/home/.config/gamescope/scripts/ayaneo-2s.lua"
 ok "every file survives a SteamOS update" listed; ok "copy for the repair" cmp -s "$HERE/../install.sh" "$B/app/install.sh"; ok "remembers the modules" eq "$(xargs <"$B/modules")" "controller tdp vibration fan charge leds standby sensor display headphones"
 run --check; ok "battery driver waits for the restart" says "charge *needs restart"; echo "amdgpu 1 0 - Live 0x0" >"$R/proc/modules"; boot
@@ -119,6 +120,7 @@ LAST="third run"; run vibration; ok "keeps the chosen strength" eq "$(cat "$R/et
 run --vibration-strength 0 vibration; ok "0 means off" eq "$(cat "$R/etc/ayaneo-haptics/level")" "0 0 1 0 0"; run vibration; ok "off stays off" eq "$(cat "$R/etc/ayaneo-haptics/level")" "0 0 1 0 0"
 echo 'ATTRS{phys}=="usb-0000:c4:00.3-4/input0", MODE:="0000"' >"$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"; run --check; ok "notices the first version of the rule" says "controller *outdated"
 run controller; ok "asks for no restart" no says "Shut the device down"; ok "replaces it" grep -q 'DEVPATH=="\*/0000:c4:00.3/usb' "$R/etc/udev/rules.d/72-ayaneo-hide-pad.rules"
+rm "$R/etc/udev/rules.d/81-ayaneo-motion-sensor.rules"; run --check; ok "notices that the rule for the motion sensor is missing" says "controller *outdated"; run controller; ok "and brings it" test -s "$R/etc/udev/rules.d/81-ayaneo-motion-sensor.rules"
 LAST="next start"; echo "amdgpu 1 0 - Live 0x0" >"$R/proc/modules"; : >"$S/calls"; boot; ok "succeeds" eq $RC 0; ok "loads all three drivers" eq "$(grep -c '^insmod' "$S/calls")" 3; ok "what they need comes first" ran "^modprobe led-class-multicolor"
 boot; ok "a second time loads nothing twice" eq "$(grep -c '^insmod' "$S/calls")" 3
 

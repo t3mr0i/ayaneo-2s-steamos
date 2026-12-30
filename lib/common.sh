@@ -108,7 +108,7 @@ protect_root() { [ "${RO_BEFORE:-}" = disabled ] || steamos-readonly enable >/de
 # --- SteamOS updates keep only listed files in /etc ------------------------------------------------------------------
 keep_list() {
   local f l=''
-  for f in /etc/udev/rules.d/90-ayaneo-led-standby.rules /etc/systemd/system/ayaneo-lights.service /etc/ayaneo-lights/lights.py /etc/ayaneo-lights/charging /etc/ayaneo-lights/color /etc/udev/rules.d/72-ayaneo-hide-pad.rules \
+  for f in /etc/udev/rules.d/90-ayaneo-led-standby.rules /etc/systemd/system/ayaneo-lights.service /etc/ayaneo-lights/lights.py /etc/ayaneo-lights/charging /etc/ayaneo-lights/color /etc/udev/rules.d/72-ayaneo-hide-pad.rules /etc/udev/rules.d/81-ayaneo-motion-sensor.rules \
     /etc/inputplumber/devices.d/49-ayaneo-2s-steamos.yaml /etc/inputplumber/capability_maps.d/ayaneo-2s-steamos.yaml \
     /etc/ayaneo-tdp/tdp.py /etc/systemd/system/ayaneo-tdp.service /etc/dbus-1/system.d/ayaneo-tdp.conf /etc/steamos-manager/remotes.d/ayaneo-tdp.toml \
     /etc/ayaneo-fan/fan.py /etc/ayaneo-fan/curve /etc/systemd/system/ayaneo-fan.service /etc/systemd/system/ayaneo-fan-sleep.service \

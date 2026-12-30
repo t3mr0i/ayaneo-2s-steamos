@@ -378,6 +378,11 @@ turning is measured. It still works after a full restart.
 `Failed running device iio://iio:device0: EINVAL`. It does not try again, so Steam got no motion until the next restart, while the sensor itself went on without an error in 5.6 million
 reads. Since then the driver repeats a failed transfer up to two times.
 
+**A second program wanted the sensor.** On 29 December at 23:16 a start ended without motion, although the sensor delivered values. `iio-sensor-proxy`, which turns the desktop of a tablet along with
+the device, tries out every motion sensor when it starts and holds it for half a second. InputPlumber asked for it 0.4 s after it had begun, got `EBUSY` and gave up on it until the next restart. The start
+before that had gone well, because it depends on who comes first. On SteamOS only a device in tablet mode turns its desktop, and a 2S has none, so nobody needs that service here. `controller` brings a
+udev rule that takes this one sensor off its list, `81-ayaneo-motion-sensor.rules`. `udevadm test` on the device: with the rule the service is no longer started.
+
 **What else could end motion control.** Read from the sources of Linux 7.2 and InputPlumber 0.78 on 30 December, tested against a fake chip only, not yet on the device:
 
 - A disturbance of more than about 2 ms, three failed tries. Now the driver answers as if the device were held still: the last acceleration and no rotation, because a frozen rotation would

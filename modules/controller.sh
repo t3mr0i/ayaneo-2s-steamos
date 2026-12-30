@@ -8,13 +8,13 @@ controller_check() {
   [ -x "$T/usr/bin/inputplumber" ] || die "InputPlumber is not installed"
   grep -qs 'product_name: AYANEO 2S' "$T/usr/share/inputplumber/devices/50-ayaneo_2s.yaml" || die "this InputPlumber version does not know the 2S"
 }
-HIDE=/etc/udev/rules.d/72-ayaneo-hide-pad.rules AGAIN=/etc/systemd/system/inputplumber.service.d/ayaneo-restart.conf
+HIDE=/etc/udev/rules.d/72-ayaneo-hide-pad.rules MOTION=/etc/udev/rules.d/81-ayaneo-motion-sensor.rules AGAIN=/etc/systemd/system/inputplumber.service.d/ayaneo-restart.conf
 IP_SHARE=/usr/share/inputplumber IP_ETC=/etc/inputplumber
 hhd_has_pad() { hhd_runs && [ "$(hget $CO)" != disabled ]; }
 controller_active() { systemctl is-active -q inputplumber.service && ! hhd_has_pad; }
 controller_state() {
   if ! controller_active; then echo "not installed"
-  elif controller_rule | cmp -s - "$T$HIDE" && controller_again | cmp -s - "$T$AGAIN" && controller_table_same; then echo installed; else echo outdated; fi
+  elif controller_rule | cmp -s - "$T$HIDE" && controller_motion | cmp -s - "$T$MOTION" && controller_again | cmp -s - "$T$AGAIN" && controller_table_same; then echo installed; else echo outdated; fi
 }
 # The SuiPlay0X1 is nearly the same device and can run the firmware of the 2S. Its four extra buttons then send F21 to F24, and its
 # motion sensor is a BMI323. InputPlumber's profile for the 2S lets neither through. This makes a copy that takes both devices, from
@@ -71,7 +71,15 @@ controller_rule() {
 SUBSYSTEM=="input", KERNEL=="event*|js*", DEVPATH=="*/0000:c4:00.3/usb*/*-4/*-4:1.0/input/input*/*", TEST=="/sys/fs/cgroup/system.slice/inputplumber.service", MODE:="0000", GROUP:="root", TAG-="uaccess"
 R
 }
-controller_hide_pad() { controller_rule | put $HIDE; udevadm control --reload; controller_again | put $AGAIN; systemctl daemon-reload; }
+# A service that turns the desktop along with the device tries out every motion sensor at the start, for half a second. If InputPlumber
+# asks in that moment, the sensor is busy, and InputPlumber gives up on it until the next restart. The desktop of a 2S does not turn anyway.
+controller_motion() {
+  cat <<'R'
+# AYANEO 2S: the motion sensor is for InputPlumber alone. iio-sensor-proxy would block it for a moment at the start
+ACTION!="remove", SUBSYSTEM=="iio", KERNELS=="i2c-BMI0160:00", ENV{IIO_SENSOR_PROXY_TYPE}="", ENV{SYSTEMD_WANTS}=""
+R
+}
+controller_hide_pad() { controller_rule | put $HIDE; controller_motion | put $MOTION; udevadm control --reload; controller_again | put $AGAIN; systemctl daemon-reload; }
 # SteamOS does not start InputPlumber again after a crash. On a device without a keyboard that leaves you with no buttons at all
 controller_again() { printf '# AYANEO 2S: if the controller service crashes, it starts again (ayaneo-2s-steamos)\n[Service]\nRestart=on-failure\nRestartSec=1\n'; }
 # Virtual Valve controllers: HHD's carry "(HHD)" in their name, InputPlumber's do not.
@@ -112,7 +120,7 @@ controller_install() {
 controller_remove() {
   local k v had=''
   ! controller_table_there || had=1; controller_table_clear
-  rm -f "$T/etc/udev/rules.d/72-ayaneo-hide-pad.rules"; udevadm control --reload
+  rm -f "$T/etc/udev/rules.d/72-ayaneo-hide-pad.rules" "$T/etc/udev/rules.d/81-ayaneo-motion-sensor.rules"; udevadm control --reload
   rm -f "$T/etc/systemd/system/inputplumber.service.d/ayaneo-restart.conf"; rmdir "$T/etc/systemd/system/inputplumber.service.d" 2>/dev/null; systemctl daemon-reload
   udevadm trigger --action=change --subsystem-match=input --property-match=ID_VENDOR_ID=045e
   [ -z "$had" ] || ! systemctl is-active -q inputplumber.service || ip_restart || info "restart the device, then the controller is back"
